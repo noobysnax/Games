@@ -1,7 +1,7 @@
 // Shared constants and data tables: world size, materials, weapons. No three.js here, so tests can import it.
 
 export const VOX = 0.125;                 // metres per voxel
-export const SX = 384, SY = 128, SZ = 384; // 48 x 16 x 48 m
+export const SX = 768, SY = 128, SZ = 768; // 96 x 16 x 96 m
 export const CH = 32;                     // chunk edge in voxels
 export const FY = 46;                     // voxel y of the street-level ground surface
 export const UFY = 6;                     // voxel y of the underground arena floor
@@ -74,13 +74,14 @@ export const MAT = [
   M('boss hide', 0, 0x4a5a3e, 0.18),        // 60
   M('boss plate', 0, 0x5a3a2a, 0.14),       // 61
   M('core', 0, 0xb080ff, 0.0, 1),           // 62
+  M('fuel', 0, 0xc22a1c, 0.10, 0.12),       // 63 explodes when broken
 ];
 export const ID = {
   AIR: 0, BEDROCK: 1, ASPHALT: 2, DIRT: 3, TILE: 4, TIMBER: 5, TIMBER_D: 6, PLASTER: 7, GLASS: 8, BRICK: 9, BRICK_B: 10,
   CONC: 11, CONC_B: 12, STEEL: 13, SHEET: 14, HAZ1: 15, HAZ2: 16, HAZ3: 17, HAZ4: 18, BLK1: 19, LAMP: 20, LEAF: 21, TRUNK: 22,
   RUST: 23, CRATE: 24, WALL: 25, WALL_B: 26, BLK2: 27, BLK3: 28, BLK4: 29, GRASS: 30, FABRIC: 31, PAINT_B: 32, PAINT_Y: 33,
   LABTILE: 34, GOLD: 35, SCREEN: 36, BLOOD: 37, FLESH: 38, BONE: 39, SKIN0: 40, SHIRT0: 44, PANTS0: 51,
-  ALLOY: 55, ALLOY_GLOW: 56, ROCK: 57, ROCK_B: 58, RED_LAMP: 59, BOSS_HIDE: 60, BOSS_PLATE: 61, CORE: 62,
+  ALLOY: 55, ALLOY_GLOW: 56, ROCK: 57, ROCK_B: 58, RED_LAMP: 59, BOSS_HIDE: 60, BOSS_PLATE: 61, CORE: 62, FUEL: 63,
 };
 export const TIER_NEED = ['', 'a shotgun or rifle', 'explosives', 'a rocket launcher', 'an overclocked launcher or the Arc Lance', 'the Warden\'s fusion core'];
 

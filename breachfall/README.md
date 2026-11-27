@@ -9,7 +9,7 @@ Under the old vault is the Undercroft, where the Warden waits. Kill it, take its
 vault, and take the Matter Destroyer: grab zombies, loose debris or chunks ripped straight out of the walls, swing
 them through the horde and throw them.
 
-Everything is generated in the browser: the 48 × 16 × 48 m block is 7 million 12.5 cm voxels, the guns and zombies
+Everything is generated in the browser: the 96 × 16 × 96 m map is 29 million solid 12.5 cm voxels, the guns and zombies
 are coloured boxes, and every sound is synthesised. No assets.
 
 ## Play
@@ -20,6 +20,27 @@ npm run dev
 
 Then open http://localhost:8080/. Any static file server works; the page loads three.js from a CDN.
 `dist/index.html` is the whole game in one file (rebuild with `npm run build` after `npm install`).
+
+## The map
+
+The map is a loop of four quarters. You start in the old compound and can go either way round.
+
+| District | What is there | How you get in |
+|---|---|---|
+| The old compound | Safehouse, street and yard, warehouse, research block, vault, and the Undercroft below | start here |
+| Downtown | Avenue of shopfronts, a diner, a gas station, a three-storey apartment block, a parking lot, a clock-tower plaza | rusted roadblock at the east end of the street (explosives) |
+| Rail yard & docks | Freight line with a boxcar, a fuel tanker and a flatcar, a container yard, a gantry crane with a hanging container, a dock shed, a quay with a boat | open from downtown along the cross street |
+| Park & cemetery | Bandstand, hedge maze, trees, a railed cemetery with a mausoleum, a chapel with a steeple | open from the docks; also a concrete gate from the research block (rockets) |
+
+Things worth knowing:
+
+- **Fuel explodes.** Gas pumps, red drums and the rail tanker go up when they break, and set each other off. A pistol
+  is enough for a pump or drum; the tanker's steel shell needs explosives first.
+- **Tall things fall.** The apartment block's upper floors, the crane and the stacked containers are all held up by
+  what is under them.
+- New wall weapons: the Mauler A12 in the dock shed (3,500) and the Longbow .50 in the chapel (4,500). Two perk
+  machines: Quick Hands on downtown's south wall (3,000, reload almost twice as fast) and Runner's Legs on the
+  park's west wall (2,500, move 18% faster). The crate can relocate to any district you have opened.
 
 ## Co-op
 
@@ -89,6 +110,11 @@ Each zombie has six parts: two legs, a torso, two arms and a head. A shot works 
 blow makes that part burst while the rest falls away as separate tumbling voxel pieces. A headshot pops the head; an
 explosion throws every limb.
 
+Legs have their own health. Leg shots do little damage to the zombie itself, but a few of them take the leg off: it
+flies away as its own piece and the zombie keeps coming, hopping on the one it has left at half speed. Take the
+other leg and it drops to the ground and drags itself toward you by its arms. Explosions that do not kill often take
+a leg too. A crawler is slow but low and easy to miss, and it still bites.
+
 ## Buying
 
 | | Where | Price |
@@ -133,7 +159,7 @@ M toggles sound. If the page cannot capture the mouse (some embedded views), hol
 |---|---|
 | `src/config.js` | Voxel size, materials and their breaking tiers, weapon stats, prices. |
 | `src/voxels.js` | The voxel grid: ray casts, ragged-sphere carving per tier, and the flood fill that finds pieces no longer connected to the ground. |
-| `src/map.js` | The level, written straight into the grid: safehouse, street, yard, warehouse, research block, vault, the Undercroft and the deep vault. |
+| `src/map.js`, `src/districts.js` | The level, written straight into the grid: the old compound and the Undercroft, then downtown, the rail yard and docks, and the park. |
 | `src/mesher.js` | Greedy mesher, shared by the 32³ world chunks and every falling piece. |
 | `src/gfx.js` | Renderer: chunk meshes, per-voxel colour grain, soft occlusion from a half-resolution copy of the grid in a 3D texture, sun shadows, lamp lights, bloom. |
 | `src/fx.js` | Debris, fire and smoke, and the rigid bodies: pieces that break off, zombie limbs, held and thrown chunks. |

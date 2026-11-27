@@ -19,6 +19,7 @@ const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), WHITE = ne
 const pick = (a) => a[(Math.random() * a.length) | 0];
 const rnd = (a = 1) => (Math.random() - 0.5) * 2 * a;
 const dirOut = { x: 0, z: 0 };
+const NONE = [0, 0, 0];
 const ST = ['rise', 'chase', 'attack', 'slam', 'throw', 'roar'];
 
 export class Horde {
@@ -33,7 +34,7 @@ export class Horde {
     this.eyes.frustumCulled = false; this.eyes.count = 0;
     gfx.scene.add(this.mesh, this.eyes);
     // callbacks the game sets
-    this.onKill = null; this.onLost = null; this.onAttack = null; this.onRemoteHit = null; this.carve = null; this.onBoss = null;
+    this.onSever = null; this.onKill = null; this.onLost = null; this.onAttack = null; this.onRemoteHit = null; this.carve = null; this.onBoss = null;
     this.listener = new THREE.Vector3();
     this.groanT = 2; this.frame = 0;
   }
@@ -47,7 +48,7 @@ export class Horde {
       scale: o.scale ?? (boss ? 2.1 : 0.94 + Math.random() * 0.14), skin: o.skin ?? (boss ? ID.BOSS_HIDE : pick(SKINS)), shirt: o.shirt ?? (boss ? ID.BOSS_PLATE : pick(SHIRTS)), pants: o.pants ?? (boss ? ID.BOSS_PLATE : pick(PANTS)),
       flash: 0, noPath: 0, clawT: 0, stuckT: 0, lx: x, lz: z, hitDone: false, lean: o.lean ?? Math.random() * 0.2, dims: BODY[boss ? 'boss' : 'walker'],
       m: Array.from({ length: PARTS }, () => new THREE.Matrix4()), lm: Array.from({ length: PARTS }, () => new THREE.Matrix4()), inv: Array.from({ length: PARTS }, () => new THREE.Matrix4()), invAt: -1,
-      tx: x, ty: y, tz: z, tyaw: 0, slamCD: 5, throwCD: 4, minionCD: 6, smashCD: 0, enraged: false, held: null, target: null,
+      legs: o.legs ?? 3, legHp: [(o.hp ?? 100) * 0.3, (o.hp ?? 100) * 0.3], tx: x, ty: y, tz: z, tyaw: 0, slamCD: 5, throwCD: 4, minionCD: 6, smashCD: 0, enraged: false, held: null, target: null,
     };
     this.list.push(zb); this.byId.set(id, zb);
     return zb;
@@ -64,7 +65,7 @@ export class Horde {
 
   /* ------------------------------------------------------------------ hits */
   partInverse(zb) {
-    if (zb.invAt !== this.frame) { for (let i = 0; i < PARTS; i++) zb.inv[i].copy(zb.m[i]).invert(); zb.invAt = this.frame; }
+    if (zb.invAt !== this.frame) { for (let i = 0; i < PARTS; i++) if (i > 1 || zb.legs & (1 << i)) zb.inv[i].copy(zb.m[i]).invert(); zb.invAt = this.frame; }
     return zb.inv;
   }
   // every zombie the ray passes through before tmax, nearest first: [{ z, t, part, head }]
@@ -77,6 +78,7 @@ export class Horde {
       const r = 1.15 * s; if (b < -r || b > tmax + r || cx * cx + cy * cy + cz * cz - b * b > r * r) continue;
       const inv = this.partInverse(zb); let best = Infinity, part = -1;
       for (let i = 0; i < PARTS; i++) {
+        if (i < 2 && !(zb.legs & (1 << i))) continue;
         _ro.set(ox, oy, oz).applyMatrix4(inv[i]);
         // the direction goes through the 3x3 part only, unnormalised, so t stays in world metres
         const e = inv[i].elements; _rd.set(e[0] * dx + e[4] * dy + e[8] * dz, e[1] * dx + e[5] * dy + e[9] * dz, e[2] * dx + e[6] * dy + e[10] * dz);
@@ -105,8 +107,16 @@ export class Horde {
     if (zb.state === 'dead') return false;
     zb.flash = 0.12;
     if (this.replica) { this.onRemoteHit?.(zb, dmg, info); return false; }
-    zb.hp -= dmg;
-    if (zb.hp > 0) return false;
+    // legs have their own health: a leg shot does little to the zombie but soon takes the leg off
+    const p = info.part;
+    if (zb.type !== 'boss' && (p === 0 || p === 1) && zb.legs & (1 << p) && !info.vapor) {
+      zb.legHp[p] -= dmg; zb.hp -= dmg * 0.4;
+      if (zb.hp > 0 && zb.legHp[p] <= 0) this.sever(zb, p, info);
+    } else zb.hp -= dmg;
+    if (zb.hp > 0) {
+      if (info.explosive && zb.type !== 'boss' && zb.legs && dmg > zb.maxHp * 0.25 && Math.random() < 0.6) this.sever(zb, zb.legs & 1 && (Math.random() < 0.5 || !(zb.legs & 2)) ? 0 : 1, info);
+      return false;
+    }
     this.kill(zb, info);
     return true;
   }
@@ -116,6 +126,23 @@ export class Horde {
     if (!info.quiet) this.audio.kill();
     this.onKill?.(zb, info);
   }
+
+  // A leg comes off and flies away as its own piece. One leg left: it hops. None: it drags itself along.
+  sever(zb, i, info = {}) {
+    if (!(zb.legs & (1 << i))) return;
+    const fx = this.fx, vs = 0.0625;
+    zb.m[i].decompose(_p, _q, _s);
+    const pos = _p.clone(), quat = _q.clone();
+    zb.legs &= ~(1 << i);
+    const { g, nx, ny, nz } = this.partGrid(zb, i, vs);
+    const origin = new THREE.Vector3(-nx * vs / 2, -ny * vs / 2, -nz * vs / 2).applyQuaternion(quat).add(pos);
+    const b = fx.makeBody(g, nx, ny, nz, vs, origin, quat, null, { gib: true });
+    if (b) { b.vel.set((info.dx || 0) * 3 + rnd(1.5), 2 + Math.random() * 2, (info.dz || 0) * 3 + rnd(1.5)); b.ang.set(rnd(8), rnd(5), rnd(8)); }
+    fx.gore(pos.x, pos.y + 0.3 * zb.scale, pos.z, info.dx || 0, 0.5, info.dz || 0, 16, [ID.BLOOD, ID.BLOOD, ID.FLESH, ID.BONE]);
+    zb.flash = 0.2; zb.state = 'chase'; zb.t = 0;
+    this.onSever?.(zb, i, info);
+  }
+  legSpeed(zb) { return zb.legs === 3 ? zb.speed : zb.legs ? Math.max(0.7, zb.speed * 0.5) : Math.max(0.55, zb.speed * 0.3); }
 
   /* ----------------------------------------------------------------- gibs */
   partMats(zb, i) { return i <= 1 ? zb.pants : i === 2 ? zb.shirt : zb.skin; }
@@ -144,6 +171,7 @@ export class Horde {
     let made = 0;
     const center = new THREE.Vector3(zb.x, zb.y + 0.9 * zb.scale, zb.z), scl = new THREE.Vector3();
     for (let i = 0; i < PARTS; i++) {
+      if (i < 2 && !(zb.legs & (1 << i))) continue;
       zb.m[i].decompose(_p, _q, scl);
       const pos = _p.clone(), quat = _q.clone(), mats = [this.partMats(zb, i), this.partMats(zb, i), ...blood];
       if (info.vapor) { // hit by something huge and fast: the whole zombie sprays along the swing
@@ -172,11 +200,12 @@ export class Horde {
   asBody(zb, id) {
     const s = zb.scale, vs = 0.0625 * Math.min(2, s), W = 1.1 * s, Hh = 2.0 * s, D = 1.3 * s;
     const nx = Math.ceil(W / vs), ny = Math.ceil(Hh / vs), nz = Math.ceil(D / vs), g = new Uint8Array(nx * ny * nz);
-    const invs = zb.lm.map((m) => m.clone().invert());
+    const invs = zb.lm.map((m, i) => (i < 2 && !(zb.legs & (1 << i)) ? null : m.clone().invert()));
     const mats = [0, 1, 2, 3, 4, 5].map((i) => this.partMats(zb, i));
     for (let y = 0; y < ny; y++) for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) {
       _p.set((x + 0.5) * vs - W / 2, (y + 0.5) * vs, (z + 0.5) * vs - D / 2 + 0.1 * s);
       for (let i = 0; i < PARTS; i++) {
+        if (!invs[i]) continue;
         _o.copy(_p).applyMatrix4(invs[i]);
         if (Math.abs(_o.x) <= 0.5 && Math.abs(_o.y) <= 0.5 && Math.abs(_o.z) <= 0.5) { g[(y * nz + z) * nx + x] = Math.random() < 0.04 ? ID.BLOOD : mats[i]; break; }
       }
@@ -205,7 +234,7 @@ export class Horde {
       const tg = this.nearest(zb, targets);
       if (!tg) { zb.state = 'chase'; this.idle(zb, dt); continue; }
       const ddx = tg.x - zb.x, ddz = tg.z - zb.z, dp = Math.hypot(ddx, ddz) || 1e-3, dy = tg.y - zb.y;
-      let mx = 0, mz = 0, sp = zb.speed;
+      let mx = 0, mz = 0, sp = this.legSpeed(zb);
       if (zb.state === 'attack') {
         sp *= 0.25;
         if (!zb.hitDone && zb.t > 0.36) { zb.hitDone = true; if (dp < 1.4 && Math.abs(dy) < 1.9 && !tg.dead) this.onAttack?.(zb, tg, 40); }
@@ -249,7 +278,7 @@ export class Horde {
     const can = (x, z) => { const c = nav.locate(x, zb.y + 0.2, z); if (c < 0) return false; return c === c0 || nav.canStep(c0, c) || nav.floor[c0] < 0 || c0 < 0; };
     if (can(nx, nz)) { zb.x = nx; zb.z = nz; } else if (can(nx, zb.z)) zb.x = nx; else if (can(zb.x, nz)) zb.z = nz;
     const f = nav.floorAt(zb.x, zb.y + 0.2, zb.z); if (f >= 0) zb.y += (f - zb.y) * (1 - Math.exp(-14 * dt));
-    zb.anim += Math.min(Math.hypot(zb.x - zb.lx, zb.z - zb.lz), 0.2) * 3.4 / zb.scale;
+    zb.anim += Math.min(Math.hypot(zb.x - zb.lx, zb.z - zb.lz), 0.2) * (zb.legs === 3 ? 3.4 : zb.legs ? 7 : 9) / zb.scale;
     if (mx || mz) { let da = Math.atan2(mx, mz) - zb.yaw; da = Math.atan2(Math.sin(da), Math.cos(da)); zb.yaw += da * (1 - Math.exp(-9 * dt)); }
   }
 
@@ -299,14 +328,15 @@ export class Horde {
   /* ------------------------------------------------------------- co-op sync */
   snapshot() {
     const r = (v) => Math.round(v * 100) / 100;
-    return this.list.map((z) => [z.id, r(z.x), r(z.y), r(z.z), r(z.yaw), ST.indexOf(z.state), r(z.t), r(z.anim), z.type === 'boss' ? 1 : 0, r(z.hp / z.maxHp), z.skin, z.shirt, z.pants, r(z.scale), r(z.lean)]);
+    return this.list.map((z) => [z.id, r(z.x), r(z.y), r(z.z), r(z.yaw), ST.indexOf(z.state), r(z.t), r(z.anim), z.type === 'boss' ? 1 : 0, r(z.hp / z.maxHp), z.skin, z.shirt, z.pants, r(z.scale), r(z.lean), z.legs]);
   }
   applySnapshot(arr) {
     const seen = new Set();
     for (const e of arr) {
-      const [id, x, y, z, yaw, st, t, anim, boss, hpf, skin, shirt, pants, scale, lean] = e; seen.add(id);
+      const [id, x, y, z, yaw, st, t, anim, boss, hpf, skin, shirt, pants, scale, lean, legs = 3] = e; seen.add(id);
       let zb = this.byId.get(id);
-      if (!zb) zb = this.make(id, boss ? 'boss' : 'walker', x, y, z, { yaw, skin, shirt, pants, scale, lean, hp: 1 });
+      if (!zb) zb = this.make(id, boss ? 'boss' : 'walker', x, y, z, { yaw, skin, shirt, pants, scale, lean, hp: 1, legs });
+      else if (zb.legs !== legs) { for (let i = 0; i < 2; i++) if (zb.legs & (1 << i) && !(legs & (1 << i))) this.sever(zb, i); }
       zb.tx = x; zb.ty = y; zb.tz = z; zb.tyaw = yaw; zb.hpf = hpf; zb.tanim = anim;
       const s = ST[st] || 'chase'; if (s !== zb.state) { zb.state = s; zb.t = t; }
     }
@@ -340,27 +370,32 @@ export class Horde {
   draw() {
     this.n = 0; let e = 0;
     for (const zb of this.list) {
-      const boss = zb.type === 'boss', D = zb.dims, rise = zb.state === 'rise' ? 1 - Math.min(1, zb.t / (boss ? 2.4 : 1.2)) : 0, by = zb.y - 1.75 * zb.scale * rise * rise;
+      const boss = zb.type === 'boss', D = zb.dims, rise = zb.state === 'rise' ? 1 - Math.min(1, zb.t / (boss ? 2.4 : 1.2)) : 0; let by = zb.y - 1.75 * zb.scale * rise * rise;
       const a = zb.anim, sw = Math.sin(a);
       const atk = zb.state === 'attack' ? Math.sin(Math.min(1, zb.t / (boss ? 0.8 : 0.5)) * Math.PI) : 0;
       const slam = zb.state === 'slam' ? (zb.t < 0.9 ? zb.t / 0.9 : Math.max(0, 1 - (zb.t - 0.9) * 3)) : 0;
       const thr = zb.state === 'throw' ? (zb.t < 1.05 ? Math.min(1, zb.t / 0.6) : Math.max(0, 1 - (zb.t - 1.05) * 4)) : 0;
       const roar = zb.state === 'roar' ? 0.5 + Math.sin(a * 3) * 0.2 : 0;
-      const lean = 0.16 + zb.lean + atk * 0.3 - rise * 0.5 - slam * 0.35 + (zb.state === 'slam' && zb.t > 0.9 ? 0.6 : 0) - roar * 0.4;
+      const crawl = zb.legs === 0, hop = zb.legs === 1 || zb.legs === 2;
+      let lean = 0.16 + zb.lean + atk * 0.3 - rise * 0.5 - slam * 0.35 + (zb.state === 'slam' && zb.t > 0.9 ? 0.6 : 0) - roar * 0.4;
       _qy.setFromAxisAngle(Y, zb.yaw);
-      const bob = Math.abs(Math.cos(a)) * 0.03, L = D.leg[1], T = D.torso[1];
-      this.part(0, zb, by, -D.hip, L, 0, sw * 0.7, 0, -L / 2, 0, D.leg, zb.pants);
-      this.part(1, zb, by, D.hip, L, 0, -sw * 0.7, 0, -L / 2, 0, D.leg, zb.pants);
+      let bob = Math.abs(Math.cos(a)) * 0.03; const L = D.leg[1], T = D.torso[1];
+      if (crawl) { by -= (L - 0.14) * zb.scale * (1 - rise); lean = 1.3 - atk * 0.35 + Math.sin(a) * 0.05; bob = 0; }
+      else if (hop) { bob = Math.abs(Math.sin(a * 0.5)) * 0.16; lean += 0.22 + Math.sin(a * 0.5) * 0.1; }
+      this.part(0, zb, by, -D.hip, L, 0, hop ? Math.sin(a * 0.5) * 0.5 : sw * 0.7, 0, -L / 2, 0, zb.legs & 1 ? D.leg : NONE, zb.pants);
+      this.part(1, zb, by, D.hip, L, 0, hop ? Math.sin(a * 0.5) * 0.5 : -sw * 0.7, 0, -L / 2, 0, zb.legs & 2 ? D.leg : NONE, zb.pants);
       this.part(2, zb, by + bob, 0, L - 0.02, 0, lean, 0, T / 2, 0, D.torso, zb.shirt);
       const sy = L - 0.02 + Math.cos(lean) * (T - 0.08), sz = Math.sin(lean) * (T - 0.08), ax = D.torso[0] / 2 + D.arm[0] / 2 + 0.005;
       const up = slam * 2.4 + thr * 2.2 + roar * 1.6;
-      const armA = -1.45 + rise * -1.3 + atk * 1.1 + Math.sin(a * 0.5) * 0.12 - up, armB = -1.3 + rise * -1.5 + atk * 1.2 - Math.sin(a * 0.5 + 1) * 0.14 - up;
+      const armA = crawl ? -1.75 + Math.sin(a) * 0.55 + atk * 0.5 : -1.45 + rise * -1.3 + atk * 1.1 + Math.sin(a * 0.5) * (hop ? 0.4 : 0.12) - up;
+      const armB = crawl ? -1.75 - Math.sin(a) * 0.55 + atk * 0.5 : -1.3 + rise * -1.5 + atk * 1.2 - Math.sin(a * 0.5 + 1) * (hop ? 0.4 : 0.14) - up;
       this.part(3, zb, by + bob, -ax, sy, sz, armA, 0, -D.arm[1] / 2 + 0.01, 0, D.arm, zb.skin);
       this.part(4, zb, by + bob, ax, sy, sz, armB, 0, -D.arm[1] / 2 + 0.01, 0, D.arm, zb.skin);
       const hy = L - 0.02 + Math.cos(lean) * (T + 0.02), hz = Math.sin(lean) * (T + 0.02);
-      this.part(5, zb, by + bob, 0, hy, hz, lean * 0.5 + Math.sin(a * 0.7) * 0.08, 0, D.head[1] / 2, 0.02, D.head, zb.skin);
+      const hr = crawl ? 0.25 : lean * 0.5;
+      this.part(5, zb, by + bob, 0, hy, hz, hr + Math.sin(a * 0.7) * 0.08, 0, D.head[1] / 2, 0.02, D.head, zb.skin);
       // eyes: one glowing strip on the face
-      const s = zb.scale; _qx.setFromAxisAngle(X, lean * 0.5); _q.multiplyQuaternions(_qy, _qx);
+      const s = zb.scale; _qx.setFromAxisAngle(X, hr); _q.multiplyQuaternions(_qy, _qx);
       _o.set(0, D.head[1] * 0.62 * s, (D.head[2] / 2 + 0.03) * s).applyQuaternion(_qx); _p.set(_o.x, hy * s + _o.y, hz * s + _o.z).applyQuaternion(_qy); _p.x += zb.x; _p.y += by + bob; _p.z += zb.z;
       _s.set((boss ? 0.24 : 0.2) * s, 0.035 * s, 0.02); _m.compose(_p, _q, _s); this.eyes.setMatrixAt(e++, _m);
     }

@@ -110,6 +110,8 @@ function applyEdit(e, silent = false) {
     return;
   }
   const res = fx.blast(e.x, e.y, e.z, e.r, e.tier, { ...e.o, eid: e.s });
+  // fuel went with it: it explodes a moment later, which is how one pump takes the whole forecourt
+  if (res.fuel && !net.client) { const p = new THREE.Vector3(e.x, e.y, e.z), by = e.by, run = S.runId; setTimeout(() => { if (S.runId === run && state !== 'menu') { if (net.host) net.broadcast({ k: 'fx', t: 'boom', p: [p.x, p.y, p.z], dig: 1.8 }, null); boomVisual(p.x, p.y, p.z, 1.8); explode(p, { dig: 1.5 + Math.min(1.3, res.fuel / 150), tier: 2, dmg: 900 }, by); } }, 140 + Math.random() * 160); }
   if (e.by === net.id) {
     if (res.gold) addPoints(res.gold * 3, 'gold');
     if (!res.removed && res.toughest > e.tier && e.o?.note) blockedNote(res.toughMat, e.tier);
@@ -215,7 +217,7 @@ function fireOnce() {
 function startReload() {
   const slot = cur();
   if (slot.st.kind === 'matter' || W.reloadT > 0 || W.swapT > 0 || slot.mag >= slot.st.mag || slot.reserve <= 0) return;
-  W.reloadT = slot.st.reload; W.reloadSnd = false; audio.reload(0); audio.arc(false);
+  W.reloadT = W.reloadDur = slot.st.reload * (S.quick ? 0.55 : 1); W.reloadSnd = false; audio.reload(0); audio.arc(false);
 }
 
 function weaponsStep(dt) {
@@ -224,7 +226,7 @@ function weaponsStep(dt) {
   if (W.swapT > 0) W.swapT = Math.max(0, W.swapT - dt);
   if (W.reloadT > 0) {
     W.reloadT -= dt;
-    if (!W.reloadSnd && W.reloadT < st.reload * 0.35) { W.reloadSnd = true; audio.reload(1); }
+    if (!W.reloadSnd && W.reloadT < W.reloadDur * 0.35) { W.reloadSnd = true; audio.reload(1); }
     if (W.reloadT <= 0) { W.reloadT = 0; const n = Math.min(st.mag - slot.mag, slot.reserve); slot.mag += n; slot.reserve -= n; }
   }
   if (W.autoReload > 0 && (W.autoReload -= dt) <= 0) startReload();
@@ -603,6 +605,11 @@ function buildProps() {
     } else if (s.kind === 'plating') {
       add(place(platingStation(), s.x, s.z, s.nx, s.nz, 1.0, 0.25)); label('Armour plating', `${fmt(PRICES.plating)}  ·  double health`, s.x, s.z, s.nx, s.nz, 2.15, '#7ad0ff');
       props.inter.push({ x: s.x + s.nx * 0.8, z: s.z + s.nz * 0.8, text: () => (S.plated ? 'Armour plating fitted' : `Fit armour plating <b>${fmt(PRICES.plating)}</b>`), use() { if (S.plated) return; if (spend(PRICES.plating)) { S.plated = true; player.maxHp = 200; player.hp = 200; hud.banner('Armour plating', 'Health raised to 200'); } } });
+    } else if (s.kind === 'quick' || s.kind === 'legs') {
+      const q = s.kind === 'quick', price = q ? 3000 : 2500, name = q ? 'Quick Hands' : 'Runner\'s Legs', what = q ? 'reload almost twice as fast' : 'move 18% faster';
+      const m = platingStation(); m.traverse((o) => { if (o.material && o.material.isMeshLambertMaterial) { o.material = o.material.clone(); o.material.color.setHex(q ? 0xffb0a0 : 0xa0ffb0); } });
+      add(place(m, s.x, s.z, s.nx, s.nz, 1.0, 0.25)); label(name, `${fmt(price)}  ·  ${what}`, s.x, s.z, s.nx, s.nz, 2.15, q ? '#ff9070' : '#80e070');
+      props.inter.push({ x: s.x + s.nx * 0.8, z: s.z + s.nz * 0.8, text: () => (S[s.kind] ? `${name} fitted` : `${name}: ${what} <b>${fmt(price)}</b>`), use() { if (S[s.kind] || !spend(price)) return; S[s.kind] = true; if (!q) player.speedK = 1.18; hud.banner(name, what.charAt(0).toUpperCase() + what.slice(1)); } });
     } else if (s.kind === 'bench') {
       add(place(benchModel(), s.x, s.z, s.nx, s.nz, 1.0, 0.1)); label('Overclock bench', `${fmt(PRICES.bench)}  ·  +1 breaking tier`, s.x, s.z, s.nx, s.nz, 2.3, '#8a80ff');
       props.inter.push({ x: s.x + s.nx * 1.1, z: s.z + s.nz * 1.1, text: () => (cur().id === 'matter' ? '' : cur().up ? `${cur().st.name} is already overclocked` : `Overclock ${cur().st.name} <b>${fmt(PRICES.bench)}</b>`), use() { if (cur().id !== 'matter' && !cur().up && spend(PRICES.bench)) overclock(); } });
@@ -833,9 +840,9 @@ function newRun(first) {
   Object.assign(S, { phase: 'break', round: 0, breakT: 4, points: 500, earned: 0, kills: 0, heads: 0, toSpawn: 0, spawnT: 0, slots: [], cur: 0, nades: 0, double: 0, insta: 0,
     opened: new Set(['A']), deepest: 'A', plated: false, coreTaken: false, hurtFlash: 0, deadT: 0, crushCD: 0, best: store.get('best', 0),
     crate: { at: map.crates.findIndex((c) => c.zone === 'A'), state: 'idle', t: 0, uses: 0, pick: null, show: null },
-    seq: 0, log: [], stoneNoted: false, boss: 'dormant', bossRock: null, charged: false, dropId: 0, peers: S.peers || new Map(), wipeT: 0, alive: 1, name: S.name, color: S.color ?? 0 });
+    seq: 0, log: [], stoneNoted: false, quick: false, legs: false, runId: (S.runId || 0) + 1, boss: 'dormant', bossRock: null, charged: false, dropId: 0, peers: S.peers || new Map(), wipeT: 0, alive: 1, name: S.name, color: S.color ?? 0 });
   Object.assign(W, { flowT: 0, fireT: 0, reloadT: 0, swapT: 0, knifeT: 0, nadeT: 0, aimK: 0, kick: 0, aimToggle: false, noteAt: 0, flashT: 0, beamOn: false, autoReload: 0, target: null, netT: 0, btT: 0 });
-  player.reset(); player.maxHp = 100; player.hp = 100;
+  player.reset(); player.maxHp = 100; player.hp = 100; player.speedK = 1;
   give('rook'); W.swapT = 0;
   hud.reset(); nav.flow(targets());
   props.matter.visible = true;
@@ -855,7 +862,7 @@ function zonesStep() {
 function openZone(id, by) {
   if (S.opened.has(id)) return;
   S.opened.add(id);
-  if (ZONE_ORDER.indexOf(id) > ZONE_ORDER.indexOf(S.deepest)) S.deepest = id;
+  if (ZONE_ORDER.includes(id) && ZONE_ORDER.indexOf(id) > ZONE_ORDER.indexOf(S.deepest)) S.deepest = id;
   const zn = map.zones.find((z) => z.id === id);
   if (by === net.id) {
     audio.zone(); addPoints(id === 'E' ? 2500 : id === 'G' ? 5000 : 250, 'flat');
@@ -911,7 +918,7 @@ function cameraStep(dt, live) {
   m.position.z += W.kick * 0.06 * (1 - a * 0.5);
   W.swayX = (W.swayX || 0) * Math.exp(-10 * dt) + (live ? input.lookX : 0) * 0.00012; W.swayY = (W.swayY || 0) * Math.exp(-10 * dt) + (live ? input.lookY : 0) * 0.00012;
   let rx = W.kick * 0.18 * (1 - a * 0.6) - W.swayY, ry = W.swayX, rz = 0;
-  if (W.reloadT > 0) { const p = 1 - W.reloadT / st.reload, s = Math.sin(Math.min(1, p * 1.15) * Math.PI); rx -= s * 0.45; rz += s * 0.4; m.position.y -= s * 0.1; }
+  if (W.reloadT > 0) { const p = 1 - W.reloadT / (W.reloadDur || st.reload), s = Math.sin(Math.min(1, p * 1.15) * Math.PI); rx -= s * 0.45; rz += s * 0.4; m.position.y -= s * 0.1; }
   if (W.swapT > 0) { const s = W.swapT / 0.45; m.position.y -= s * 0.3; rx -= s * 0.6; }
   if (player.sprinting && W.reloadT <= 0 && !M.held) { ry += 0.55; rz += 0.25; m.position.x -= 0.04; m.position.y -= 0.03; }
   if (slot.id === 'matter') { const pulse = M.beam ? 0.006 * Math.sin(performance.now() / 20) : 0; m.position.x += pulse; rx += M.beam === 2 ? 0.08 : 0; }
@@ -1051,7 +1058,7 @@ function applySnap(m) {
   if (r.round !== S.round && r.phase === 'fight') { S.round = r.round; roundBanner(r.round); }
   if (S.phase === 'fight' && r.phase === 'break' && S.round) { audio.round(false); hud.banner(`Round ${S.round} survived`, 'Next wave in 9 seconds', 3.5); S.best = Math.max(S.best, S.round); store.set('best', S.best); }
   S.round = r.round; S.phase = r.phase; S.left = r.left; S.boss = r.boss; S.double = r.double; S.insta = r.insta; S.hostName = r.name;
-  for (const id of r.opened) if (!S.opened.has(id)) { S.opened.add(id); if (ZONE_ORDER.indexOf(id) > ZONE_ORDER.indexOf(S.deepest)) S.deepest = id; }
+  for (const id of r.opened) if (!S.opened.has(id)) { S.opened.add(id); if (ZONE_ORDER.includes(id) && ZONE_ORDER.indexOf(id) > ZONE_ORDER.indexOf(S.deepest)) S.deepest = id; }
   if (r.charged !== S.charged) { S.charged = r.charged; restat(); }
   S.alive = 1 + m.p.filter(([id, s]) => id !== net.id && !s.dead).length;
 }
@@ -1146,7 +1153,8 @@ function frame(now) {
     tracersStep(dt);
     const b = gfx.flush(dt);
     if (b) { nav.rebuildVoxBox(b); W.flowT = 0; }
-    if ((W.flowT -= dt) <= 0 && running && !net.client) { nav.flow(targets().filter((t) => !t.dead)); W.flowT = 0.25; }
+    if ((W.flowT -= dt) <= 0 && running && !net.client) { nav.flow(targets().filter((t) => !t.dead)); W.flowT = 0.35; }
+    gfx.followSun(gfx.camera.position.x, gfx.camera.position.z);
     gfx.updateLamps(gfx.camera.position.x, gfx.camera.position.y, gfx.camera.position.z, dt);
     props.core.rotation.y += dt; props.core.rotation.x += dt * 0.6;
     props.matter.rotation.y += dt * 0.8; props.matter.position.y = map.matter.y + Math.sin(now / 600) * 0.06;
@@ -1215,7 +1223,7 @@ async function boot() {
   setLoad(0.3, 'Lighting the block…'); await nextFrame();
   try { gfx = new Gfx(canvas, world, map, qi); }
   catch (e) { setLoad(0, 'WebGL 2 is not available in this browser, so the game cannot start.'); console.error(e); return; }
-  setLoad(0.45, 'Meshing 576 chunks…'); await nextFrame();
+  setLoad(0.45, 'Meshing 2,304 chunks…'); await nextFrame();
   gfx.buildAll();
   setLoad(0.75, 'Routing the horde…'); await nextFrame();
   audio = new Audio(); audio.setOn(store.get('sound', true));
@@ -1225,6 +1233,7 @@ async function boot() {
   buildProps();
   horde.onKill = onKill;
   horde.onLost = () => { if (!net.client) S.toSpawn++; };
+  horde.onSever = (zb, i, info) => { if (info.by === net.id) { addPoints(30); hud.toast(zb.legs ? 'Leg off: it hops' : 'Both legs off: it crawls', 1.6); } };
   horde.onAttack = (zb, t, dmg) => hurtPlayer(t.id, dmg);
   horde.onRemoteHit = (zb, dmg, info) => net.send({ k: 'hit', id: zb.id, dmg, info: { part: info.part, head: info.head, dx: r2(info.dx || 0), dy: r2(info.dy || 0), dz: r2(info.dz || 0), explosive: info.explosive, vapor: info.vapor, dis: info.dis, speed: info.speed, knife: info.knife, crush: info.crush, quiet: info.quiet } });
   horde.carve = (x, y, z, r, tier, o) => edit({ t: 'blast', x, y, z, r, tier, o, by: 'z' });

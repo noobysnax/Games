@@ -14,6 +14,7 @@
 
 import { VOX, SX, SY, SZ, FY, UFY, ID } from './config.js';
 import { hash3 } from './voxels.js';
+import { buildDistricts, DISTRICT_ZONES } from './districts.js';
 
 export function buildMap(w) {
   const { BEDROCK, ASPHALT, DIRT, TILE, TIMBER, TIMBER_D, PLASTER, GLASS, BRICK, BRICK_B, CONC, CONC_B, STEEL, SHEET, HAZ1, HAZ2, HAZ3, HAZ4,
@@ -281,6 +282,8 @@ export function buildMap(w) {
   for (const [x, z] of [[18, 34.2], [30, 45.8], [13, 40]]) lamp(x, H - 0.13, z, 0xff5030, 0.5, 2, UFY, RED_LAMP);
   for (const [x, z] of [[38.5, 36], [41, 41.5]]) lamp(x, H - 0.13, z, 0xc8a8ff, 2.0, 3, UFY, LAMP);
 
+  buildDistricts(w, { v, box, brick, conc, blast, stripes, planksV, planksH, lamp, sphere, cyl, frame, crate, barrel, tree, streetLamp });
+
   w.dirtyChunks.clear(); w.dirtyBox = null;
 
   const FYm = FY * VOX;
@@ -298,6 +301,7 @@ export function buildMap(w) {
       { id: 'E', name: 'Vault', rects: [[36.5, 32.5, 47, 47]], spawns: [] },
       { id: 'F', name: 'The Undercroft', under: true, rects: [[12, 33.5, 36.5, 46.5], [36.5, 43.5, 47, 46.5], [43, 33.5, 46.5, 43.5]], spawns: [[13, 34.5], [13, 45.5], [35.5, 34.5], [22, 45.8], [28, 34.2], [35.5, 45.6]] },
       { id: 'G', name: 'Deep Vault', under: true, rects: [[37.25, 33.5, 42.5, 42.75]], spawns: [] },
+      ...DISTRICT_ZONES,
     ],
     // wall racks: x/z on the wall face, facing (nx, nz)
     wallbuys: [
@@ -305,20 +309,25 @@ export function buildMap(w) {
       { weapon: 'breaker', price: 1000, x: 1.0, z: 12.6, nx: 1, nz: 0 },
       { weapon: 'wasp', price: 1200, x: 24.5, z: 1.0, nx: 0, nz: 1 },
       { weapon: 'kestrel', price: 1800, x: 47.0, z: 8.2, nx: -1, nz: 0 },
+      { weapon: 'mauler', price: 3500, x: 95.0, z: 70, nx: -1, nz: 0 },
+      { weapon: 'longbow', price: 4500, x: 35, z: 94.62, nx: 0, nz: -1 },
       { weapon: 'thumper', price: 3000, x: 1.0, z: 21.8, nx: 1, nz: 0 },
       { weapon: 'hog', price: 4000, x: 47.0, z: 23.4, nx: -1, nz: 0 },
       { weapon: 'ramrod', price: 5500, x: 47.0, z: 18.4, nx: -1, nz: 0 },
     ],
     stations: [
+      { kind: 'quick', x: 71, z: 1.0, nx: 0, nz: 1 },
+      { kind: 'legs', x: 1.0, z: 66, nx: 1, nz: 0 },
       { kind: 'frags', x: 1.0, z: 18.9, nx: 1, nz: 0 },
       { kind: 'plating', x: 47.0, z: 29.2, nx: -1, nz: 0 },
       { kind: 'bench', x: 33.2, z: 45.2, nx: 0, nz: -1 },
     ],
-    crates: [{ x: 5, z: 12.4, yaw: 0, zone: 'A' }, { x: 37.6, z: 4.6, yaw: 0, zone: 'B' }, { x: 22.4, z: 30.2, yaw: Math.PI / 2, zone: 'C' }, { x: 9.6, z: 41.2, yaw: 0, zone: 'D' }],
+    crates: [{ x: 5, z: 12.4, yaw: 0, zone: 'A' }, { x: 37.6, z: 4.6, yaw: 0, zone: 'B' }, { x: 22.4, z: 30.2, yaw: Math.PI / 2, zone: 'C' }, { x: 9.6, z: 41.2, yaw: 0, zone: 'D' },
+      { x: 60, z: 39, yaw: 0, zone: 'H' }, { x: 88, z: 83, yaw: 0, zone: 'I' }, { x: 20, z: 66, yaw: 0, zone: 'J' }],
     pedestal: { x: 39.6, z: 40.5, y: FYm + 1.0 },
     lamps,
     // where the HUD points you next
-    hints: { A: 'Buy the Breaker 12 and blast through the striped timber barricade', B: 'Brick needs explosives: the Thumper GL is on the yard wall', C: 'Concrete needs the Ramrod RL from the warehouse wall', D: 'Vault steel needs an overclocked launcher or the Arc Lance', E: 'Take the stairs in the corner down into the Undercroft', F: 'Kill the Warden and take its fusion core', G: 'Take the Matter Destroyer from the pedestal' },
+    hints: { A: 'Buy the Breaker 12 and blast through the striped timber barricade', B: 'Explosives open brick (the warehouse) and the rusted roadblock to downtown. Thumper GL: yard wall', C: 'Concrete needs the Ramrod RL from the warehouse wall', D: 'Vault steel needs an overclocked launcher or the Arc Lance', E: 'Take the stairs in the corner down into the Undercroft', F: 'Kill the Warden and take its fusion core', G: 'Take the Matter Destroyer from the pedestal' },
   };
 }
 

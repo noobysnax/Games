@@ -96,7 +96,7 @@ export class World {
     const x0 = Math.max(0, Math.floor(vx - big)), x1 = Math.min(this.sx - 1, Math.ceil(vx + big));
     const y0 = Math.max(0, Math.floor(vy - big)), y1 = Math.min(this.sy - 1, Math.ceil(vy + big));
     const z0 = Math.max(0, Math.floor(vz - big)), z1 = Math.min(this.sz - 1, Math.ceil(vz + big));
-    const out = { removed: 0, samples: [], seeds: [], toughest: 0, toughMat: 0, gold: 0, cidx: collect ? [] : null, cmats: collect ? [] : null };
+    const out = { removed: 0, samples: [], seeds: [], toughest: 0, toughMat: 0, gold: 0, fuel: 0, cidx: collect ? [] : null, cmats: collect ? [] : null };
     const d = this.data, sxz = this.sx * this.sz;
     const keep = Math.min(1, maxSamples / Math.max(1, 4.2 * vr * vr * vr * 0.35));
     let bx0 = 1e9, by0 = 1e9, bz0 = 1e9, bx1 = -1, by1 = -1, bz1 = -1;
@@ -111,7 +111,7 @@ export class World {
         if (k === 0) { if (d2 < vr * vr && t > out.toughest) { out.toughest = t; out.toughMat = m; } continue; }
         const rr = vr * k * (0.82 + 0.3 * hash3(x, y, z));
         if (d2 > rr * rr) continue;
-        d[o + x] = 0; out.removed++; if (m === ID.GOLD) out.gold++; if (collect) { out.cidx.push(o + x); out.cmats.push(m); }
+        d[o + x] = 0; out.removed++; if (m === ID.GOLD) out.gold++; else if (m === ID.FUEL) out.fuel++; if (collect) { out.cidx.push(o + x); out.cmats.push(m); }
         if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; if (z < bz0) bz0 = z; if (z > bz1) bz1 = z;
         if (out.samples.length < maxSamples * 4 && hash3(z, x, y + out.removed) < keep) out.samples.push(x, y, z, m);
         if (x > 0) out.seeds.push(o + x - 1); if (x < this.sx - 1) out.seeds.push(o + x + 1);

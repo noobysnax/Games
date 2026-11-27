@@ -30,7 +30,7 @@ export class Player {
     this.hurtT += dt;
     if (!this.dead && this.hurtT > 4 && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + 28 * dt);
     const sprint = inp.sprint && inp.moveZ < -0.3 && !slow;
-    const max = this.dead ? 0 : slow ? 2.7 : sprint ? 6.7 : 4.5;
+    const max = (this.dead ? 0 : slow ? 2.7 : sprint ? 6.7 : 4.5) * (this.speedK || 1);
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     const wx = (inp.moveX * c + inp.moveZ * s) * max, wz = (-inp.moveX * s + inp.moveZ * c) * max;
     const acc = this.onGround ? 14 : 3.5, k = 1 - Math.exp(-acc * dt);

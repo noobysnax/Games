@@ -35,7 +35,7 @@ const reach = (zid) => { const zn = map.zones.find((z) => z.id === zid); const s
 const flow = () => { const [, t] = ms(() => nav.flow([{ x: P.x, y: fy0, z: P.z }])); return t; };
 console.log(`flow field in ${flow().toFixed(1)} ms`);
 ok(map.zones[0].spawns.every((s) => nav.reachable(s[0], fy0, s[1])), 'all safehouse spawns reach the player');
-ok(!reach('B') && !reach('C') && !reach('D') && !reach('E') && !reach('F') && !reach('G'), 'zones B to G start sealed');
+ok(['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'].every((z) => !reach(z)), 'every zone but the safehouse starts sealed');
 
 // fire a weapon at a wall point from a given side: n shots, each `pellets` hits scattered around the aim point
 function shoot(wid, x, y, z, dx, dz, shots, tierBoost = 0, sweep = 0) {
@@ -63,6 +63,7 @@ ok(reach('B'), 'ten Breaker shells swept over the barricade open the timber barr
 let fit = false; for (let z = 6.3; z < 8.8 && !fit; z += 0.0625) for (let up = 0; up <= 0.5; up += 0.125) if (!world.boxSolid(14.8, fy + up, z - 0.25, 15.5, fy + up + 1.75, z + 0.25)) fit = true;
 ok(fit, 'the hole is big enough for the player (with a step up)');
 ok(!reach('C'), 'warehouse still sealed');
+ok(!reach('H') && !reach('I') && !reach('J'), 'downtown, docks and park are still sealed');
 
 // brick
 r = shoot('breaker', 32.5, fy + 1, 14, 0, 1, 10); flow();
@@ -71,6 +72,9 @@ r = shoot('thumper', 32.5, fy + 1.5, 14, 0, 1, 1); flow();
 console.log(`  thumper: 1 grenade removed ${r.removed} voxels, ${r.islands} loose pieces`);
 ok(reach('C'), 'one Thumper grenade opens the brick wall');
 ok(!reach('D'), 'research block still sealed');
+r = shoot('thumper', 47.25, fy + 1.5, 4.6, 1, 0, 1); flow();
+ok(reach('H') && reach('I') && reach('J'), 'one grenade opens the roadblock: downtown, docks and park connect');
+ok(!reach('D'), 'the park gate into the research block still holds');
 
 // concrete
 r = shoot('thumper', 28.5, fy + 1.5, 32, 0, 1, 3); flow();

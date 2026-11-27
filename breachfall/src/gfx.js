@@ -75,7 +75,7 @@ export class Gfx {
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
     const scene = this.scene = new THREE.Scene();
     this.fogColor = new THREE.Color(0x9a8f9c);
-    scene.fog = new THREE.FogExp2(this.fogColor, 0.0135);
+    scene.fog = new THREE.FogExp2(this.fogColor, 0.0105);
     this.camera = new THREE.PerspectiveCamera(78, 1, 0.06, 420);
     this.camera.rotation.order = 'YXZ';
     scene.add(this.camera);
@@ -125,7 +125,7 @@ export class Gfx {
     sun.target.position.copy(c); sun.position.copy(c).addScaledVector(this.sunDir, 70);
     sun.castShadow = true;
     const s = sun.shadow; s.mapSize.set(this.q.shadow, this.q.shadow);
-    s.camera.left = -37; s.camera.right = 37; s.camera.top = 37; s.camera.bottom = -37; s.camera.near = 10; s.camera.far = 140;
+    s.camera.left = -44; s.camera.right = 44; s.camera.top = 44; s.camera.bottom = -44; s.camera.near = 10; s.camera.far = 150;
     s.bias = -0.0005; s.normalBias = 0.035; s.radius = 1.6;
     this.scene.add(sun, sun.target);
     this.vmSun.position.set(0.4, 0.8, 0.3);
@@ -141,17 +141,24 @@ export class Gfx {
     // dead city beyond the blast wall: plain dark blocks that the fog fades out
     const g = [], rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
     const m = new THREE.Matrix4();
-    for (let i = 0; i < 70; i++) {
-      const a = rnd() * Math.PI * 2, d = 58 + rnd() * 90, w = 8 + rnd() * 16, h = 8 + rnd() * rnd() * 46, dd = 8 + rnd() * 16;
-      const b = new THREE.BoxGeometry(w, h, dd); m.makeRotationY(rnd() * 0.5).setPosition(24 + Math.cos(a) * d, h / 2 - 1, 24 + Math.sin(a) * d); b.translate(0, FY * VOX, 0); b.applyMatrix4(m); g.push(b);
+    for (let i = 0; i < 110; i++) {
+      const a = rnd() * Math.PI * 2, d = 92 + rnd() * 110, w = 8 + rnd() * 16, h = 8 + rnd() * rnd() * 46, dd = 8 + rnd() * 16;
+      const b = new THREE.BoxGeometry(w, h, dd); m.makeRotationY(rnd() * 0.5).setPosition(48 + Math.cos(a) * d, h / 2 - 1, 48 + Math.sin(a) * d); b.translate(0, FY * VOX, 0); b.applyMatrix4(m); g.push(b);
     }
     const pos = [], idx = []; let base = 0;
     for (const b of g) { pos.push(...b.attributes.position.array); for (const i of b.index.array) idx.push(i + base); base += b.attributes.position.count; b.dispose(); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx); geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x35323a }));
     this.scene.add(mesh);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), new THREE.MeshLambertMaterial({ color: 0x3a3838 }));
-    ground.rotation.x = -Math.PI / 2; ground.position.set(24, FY * VOX - 0.45, 24); this.scene.add(ground);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshLambertMaterial({ color: 0x3a3838 }));
+    ground.rotation.x = -Math.PI / 2; ground.position.set(48, FY * VOX - 0.45, 48); this.scene.add(ground);
+  }
+
+  // the shadow map covers an 88 m square that follows the player in 4 m steps (so the shadows do not swim)
+  followSun(x, z) {
+    const cx = Math.round(x / 4) * 4, cz = Math.round(z / 4) * 4, t = this.sun.target.position;
+    if (t.x === cx && t.z === cz) return;
+    t.set(cx, 0, cz); this.sun.position.copy(t).addScaledVector(this.sunDir, 75); this.sun.target.updateMatrixWorld();
   }
 
   /* ------------------------------------------- occupancy volume for soft occlusion */
