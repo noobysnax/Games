@@ -31,7 +31,7 @@ function makeFighter(id, side) {
   return {
     id: def.id, def, side, moves: buildMoves(def),
     maxHp: def.stats.hp, hp: def.stats.hp, trailHp: def.stats.hp,
-    meter: 0, x: side === 0 ? STAGE_W / 2 - 220 : STAGE_W / 2 + 220, y: 0, vx: 0, vy: 0,
+    meter: 0, x: side === 0 ? STAGE_W / 2 - 170 : STAGE_W / 2 + 170, y: 0, vx: 0, vy: 0,
     facing: side === 0 ? 1 : -1, state: 'idle', timer: 0, move: null, mf: 0,
     hitsDone: 0, lastHit: -99, moveHit: false, airUsed: false,
     invuln: 0, blocking: false, crouch: false, combo: 0, comboDmg: 0, juggles: 0,
@@ -58,7 +58,7 @@ function emit(m, e) { e.frame = m.frame; m.events.push(e); if (m.events.length >
 function resetRound(m) {
   m.p.forEach((f, i) => {
     Object.assign(f, {
-      hp: f.maxHp, trailHp: f.maxHp, x: i === 0 ? STAGE_W / 2 - 220 : STAGE_W / 2 + 220, y: 0, vx: 0, vy: 0,
+      hp: f.maxHp, trailHp: f.maxHp, x: i === 0 ? STAGE_W / 2 - 170 : STAGE_W / 2 + 170, y: 0, vx: 0, vy: 0,
       facing: i === 0 ? 1 : -1, state: 'idle', timer: 0, move: null, mf: 0, invuln: 0, combo: 0, comboDmg: 0,
       juggles: 0, flash: 0, buf: {}, dashT: 0, cd: 0, blocking: false, crouch: false,
     });
@@ -298,6 +298,7 @@ function updateFighter(m, f, opp, inp) {
     }
     case 'dash':
       f.timer--;
+      if (f.timer < 11 && grounded(f) && tryAttack(m, f, opp, inp)) break; // dash-cancel into attacks
       if (f.timer <= 0) { f.state = 'idle'; f.vx *= 0.3; }
       break;
     case 'counterStrike': {
