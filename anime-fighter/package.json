@@ -1,0 +1,12 @@
+{
+  "name": "anime-fighter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mobile-first anime-homage 2D fighting game (HTML5 canvas, no build step).",
+  "type": "module",
+  "scripts": {
+    "dev": "node tools/serve.mjs",
+    "test": "node test/sim.test.mjs",
+    "smoke": "node test/smoke.mjs"
+  }
+}
