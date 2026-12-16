@@ -1,0 +1,26 @@
+import { chromium, URL0, errors, watch, sleep, shot, touch, center, tapBtn } from './lib.mjs';
+import { freeze, stepN, unfreeze } from './stepper.mjs';
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3 });
+const page = await ctx.newPage(); watch(page, 'P');
+await page.goto(URL0); await sleep(400);
+const cdp = await ctx.newCDPSession(page);
+const ev = (f, a) => page.evaluate(f, a);
+await shot(page, 'P01-title');
+console.log('scroll', await ev(() => [document.documentElement.scrollHeight, innerHeight, document.documentElement.scrollWidth, innerWidth]));
+await page.tap('[data-act="versus"]'); await sleep(300); await shot(page, 'P02-firstrun');
+await page.tap('[data-act="skipTut"]'); await sleep(300); await shot(page, 'P03-select');
+console.log('select overflow', await ev(() => { const s = document.querySelector('#select'); const f = document.querySelector('#confirmBtn').getBoundingClientRect(); return [s.scrollHeight, s.clientHeight, Math.round(f.bottom), innerHeight]; }));
+await page.tap('#confirmBtn'); await sleep(200); await page.tap('#confirmBtn'); await sleep(300); await shot(page, 'P04-vs');
+await page.tap('#vs'); await sleep(1600); await shot(page, 'P05-fight');
+await ev(() => __game.skipIntro());
+await sleep(2500); await shot(page, 'P06-fight-b');
+const textSizes = await ev(() => getComputedStyle(document.querySelector('.tbtn .ts')).fontSize);
+console.log('button sub-label font', textSizes);
+// super
+await ev(() => { const m = __game.match; m.p[0].x = 700; m.p[1].x = 830; __game.fillMeter(0); __game.G.ai = null; });
+await sleep(100);
+await tapBtn(page, cdp, '.tbtn-super'); await sleep(250); await shot(page, 'P07-super-cutin'); await sleep(900); await shot(page, 'P08-super-payoff');
+await ev(() => { __game.match.wins = [1, 0]; __game.match.p[1].hp = 0; });
+await sleep(5200); await shot(page, 'P09-results');
+await browser.close(); console.log('ERR', errors);

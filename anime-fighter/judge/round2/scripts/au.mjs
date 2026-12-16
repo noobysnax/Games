@@ -1,0 +1,20 @@
+import { chromium, URL0, errors, watch, sleep } from './lib.mjs';
+const browser = await chromium.launch({ args: ['--autoplay-policy=user-gesture-required'] });
+const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+const page = await ctx.newPage(); watch(page, 'AU');
+await page.addInitScript(() => { window.__osc = 0; window.__acs = []; const AC = window.AudioContext; window.AudioContext = function (...a) { const c = new AC(...a); window.__acs.push(c); const o = c.createOscillator.bind(c); c.createOscillator = () => { window.__osc++; return o(); }; return c; }; });
+await page.goto(URL0); await sleep(300);
+console.log('before gesture ctxs', await page.evaluate(() => __acs.length));
+await page.evaluate(() => localStorage.setItem('acc.tutorialDone', 'true'));
+await page.tap('[data-act="versus"]'); await sleep(300);
+console.log('after tap', await page.evaluate(() => [__acs.length, __acs[0]?.state, __osc]));
+await page.tap('#confirmBtn'); await sleep(100); await page.tap('#confirmBtn'); await sleep(2500);
+await sleep(3000);
+console.log('during fight osc count', await page.evaluate(() => [__acs[0]?.state, __osc]));
+// mute toggle persist
+await page.evaluate(() => { document.querySelector('#pauseBtn').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); });
+await sleep(200); await page.tap('#mute2'); await sleep(100);
+console.log('muted ls', await page.evaluate(() => [localStorage.getItem('acc.muted'), document.querySelector('#mute2').innerText]));
+const o1 = await page.evaluate(() => __osc); await page.tap('#pause [data-act="resume"]'); await sleep(2000); console.log('osc while muted delta', (await page.evaluate(() => __osc)) - o1);
+await page.reload(); await sleep(300); console.log('after reload mute btn', await page.evaluate(() => document.querySelector('#muteBtn').innerText));
+await browser.close(); console.log('ERR', errors);

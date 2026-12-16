@@ -1,0 +1,6 @@
+mash        easy: 12/40 (67.0s)  |  normal: 7/40 (65.8s)  |  hard: 2/40 (59.6s)
+mashAll     easy: 27/40 (77.3s)  |  normal: 18/40 (80.4s)  |  hard: 1/40 (71.3s)
+structured  easy: 40/40 (58.8s)  |  normal: 31/40 (85.9s)  |  hard: 15/40 (91.5s)
+AI hard vs easy: 40/40
+AI normal vs easy: 40/40
+AI hard vs normal: 36/40
