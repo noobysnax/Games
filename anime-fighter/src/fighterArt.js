@@ -25,7 +25,8 @@ const P = {
   air: { ...STANCE, lean: -0.6, head: -0.6, armF: [2.4, 0.3], armB: [-1.6, 0.3], legF: [0.6, -0.9], legB: [0.1, -0.5] },
   down: { ...STANCE, lean: -1.57, head: -0.2, rot: 0, armF: [0.25, 0.1], armB: [0.1, 0.1], legF: [0.2, -0.1], legB: [-0.1, 0.1] },
   dash: { ...STANCE, lean: 0.55, head: -0.25, armF: [-0.4, 0.4], armB: [-0.8, 0.3], legF: [1.1, -1.2], legB: [-0.7, -0.6] },
-  victory: { ...STANCE, lean: -0.05, head: -0.15, armF: [2.3, 0.6], armB: [0.2, 0.6], legF: [0.15, -0.05], legB: [-0.15, 0.0] },
+  // raised fist held out in front of the shoulder, forearm vertical and clear of the face
+  victory: { ...STANCE, lean: -0.05, head: -0.15, armF: [1.45, 1.4], armB: [0.2, 0.6], legF: [0.15, -0.05], legB: [-0.15, 0.0] },
   // attacks: [anticipation, strike]
   jab: [{ ...STANCE, armF: [0.7, 2.0], lean: 0.05 }, { ...STANCE, lean: 0.25, armF: [1.62, 0.02], armB: [0.5, 1.9] }],
   cross: [{ ...STANCE, armB: [0.4, 2.0], lean: -0.05 }, { ...STANCE, lean: 0.35, armB: [1.65, 0.0], armF: [0.6, 2.0], legB: [-0.55, 0.2] }],
@@ -145,9 +146,13 @@ export function poseFor(f, t) {
 
 function victoryPose(f) {
   switch (f.def.id) {
-    case 'sora': return { ...STANCE, lean: -0.05, armF: [0.6, 2.4], armB: [0.2, 0.3], legF: [0.15, 0], legB: [-0.1, 0] };
-    case 'karasu': case 'tobari': return { ...P.sign[1] };
-    case 'shuzen': return { ...STANCE, lean: -0.15, head: -0.3, armF: [2.6, 0.4], armB: [2.4, 0.5], legF: [0.3, 0], legB: [-0.3, 0] };
+    case 'sora': return { ...STANCE, lean: -0.05, armF: [0.9, 1.9], armB: [0.2, 0.3], legF: [0.15, 0], legB: [-0.1, 0] };
+    // calm open palm held out at chest height (a crow perches there in the illusionist's ending)
+    case 'karasu': return { ...STANCE, lean: 0, head: 0.05, armF: [1.35, 0.35], armB: [0.25, 0.5], legF: [0.2, -0.05], legB: [-0.2, 0.05] };
+    // summoner's beckon: hand forward of the body, below the chin
+    case 'tobari': return { ...STANCE, lean: 0.02, head: 0.05, armF: [0.9, 1.25], armB: [-0.3, 0.6], legF: [0.25, -0.1], legB: [-0.25, 0.05] };
+    // arms flung wide in a V, both hands well away from the head
+    case 'shuzen': return { ...STANCE, lean: -0.15, head: -0.3, armF: [1.4, 1.0], armB: [-1.7, -0.75], legF: [0.3, 0], legB: [-0.3, 0] };
     case 'raiken': return { ...STANCE, lean: 0, armF: [0.2, 0.3], armB: [0.2, 0.3], head: 0.2 };
     default: return P.victory;
   }
@@ -212,16 +217,12 @@ export function drawFighter(ctx, f, sx, sy, s, opts = {}) {
     ctx.fillStyle = look.top2; ctx.fillRect(-90 * s, hy + 58 * s, 180 * s, 30 * s);
     ctx.restore();
     ctx.save(); ctx.translate(0, -3 * s); ctx.scale(0.93, 0.93); ctx.fillStyle = '#20202c'; ctx.fill(); ctx.restore();
-  } else if (look.accessory === 'hood') {
-    ctx.fillStyle = OUT;
-    ctx.beginPath();
-    ctx.moveTo(neck[0] - 12 * s * facing, neck[1]);
-    ctx.quadraticCurveTo(-40 * s * facing + flow, hy + 10 * s, -30 * s * facing + flow, hy + 20 * s);
-    ctx.lineTo(hx + 8 * s * facing, hy + 10 * s);
-    ctx.closePath();
-    ctx.fill();
+    // ragged feather tips along the hem (crow mantle)
     ctx.fillStyle = look.top2;
-    ctx.save(); ctx.translate(0, -2 * s); ctx.scale(0.92, 0.95); ctx.fill(); ctx.restore();
+    for (let k = 0; k < 5; k++) {
+      const bx = (-60 + k * 16) * s * facing + flow * (1.4 - k * 0.25), by = hy + (72 - k * 1.2) * s;
+      ctx.beginPath(); ctx.moveTo(bx - 7 * s, by - 10 * s); ctx.lineTo(bx + 1 * s * facing, by + 12 * s); ctx.lineTo(bx + 7 * s, by - 10 * s); ctx.closePath(); ctx.fill();
+    }
   } else if (look.accessory === 'scarf') {
     // long ochre scarf trailing behind in two tails
     const w = Math.sin(f.anim * 0.18) * 8 * s;
@@ -254,7 +255,7 @@ export function drawFighter(ctx, f, sx, sy, s, opts = {}) {
 
   // back limbs
   limb(ctx, [armB[0], armB[1]], 11, backTint(sleeve), s);
-  limb(ctx, [armB[1], armB[2]], 9.5, backTint(look.accessory === 'cloak' ? sleeve : skin), s);
+  limb(ctx, [armB[1], armB[2]], 9.5, backTint(look.accessory === 'cloak' ? sleeve : look.accessory === 'wraps' ? '#ece4d2' : skin), s);
   circle(ctx, armB[2][0], armB[2][1], 5.5 * s, backTint(skin), s);
   limb(ctx, [legB[0], legB[1]], 15, backTint(look.bottom), s);
   limb(ctx, [legB[1], legB[2]], 12.5, backTint(look.bottom), s);
@@ -282,7 +283,11 @@ export function drawFighter(ctx, f, sx, sy, s, opts = {}) {
   else if (f.def.id === 'raiken') { ctx.fillRect(-tw * 1.1, -14 * s, tw * 2.2, 10 * s); }
   else if (f.def.id === 'shuzen') { ctx.beginPath(); ctx.moveTo(-6 * s, -TORSO * s); ctx.lineTo(4 * s, -TORSO * s); ctx.lineTo(10 * s, -16 * s); ctx.lineTo(0, -16 * s); ctx.fill(); ctx.fillRect(-tw * 1.1, -10 * s, tw * 2.2, 8 * s); }
   else if (f.def.id === 'ryo') { ctx.fillRect(-tw * 1.1, -TORSO * s + 2 * s, tw * 2.2, 8 * s); ctx.fillRect(-2 * s, -TORSO * s, 4 * s, TORSO * s); }
-  else if (f.def.id === 'karasu') { ctx.fillStyle = look.top2; for (let i = 0; i < 2; i++) { ctx.beginPath(); ctx.ellipse((i ? 8 : -9) * s, -32 * s + i * 14 * s, 7 * s, 4 * s, 0.3, 0, Math.PI * 2); ctx.fill(); } }
+  else if (f.def.id === 'karasu') {
+    // layered feather chevrons down the chest
+    ctx.strokeStyle = look.top2; ctx.lineWidth = 2.6 * s;
+    for (let i = 0; i < 3; i++) { const y = -40 * s + i * 11 * s; ctx.beginPath(); ctx.moveTo(-12 * s, y); ctx.lineTo(0, y + 7 * s); ctx.lineTo(12 * s, y); ctx.stroke(); }
+  }
   else { ctx.fillRect(-2 * s, -TORSO * s, 4 * s, TORSO * s); }
   ctx.restore();
   ctx.restore();
@@ -321,7 +326,7 @@ export function drawFighter(ctx, f, sx, sy, s, opts = {}) {
 
   // front arm
   limb(ctx, [armF[0], armF[1]], 11.5, sleeve, s);
-  limb(ctx, [armF[1], armF[2]], 10, look.accessory === 'cloak' || f.def.id === 'sora' ? sleeve : skin, s);
+  limb(ctx, [armF[1], armF[2]], 10, look.accessory === 'cloak' || f.def.id === 'sora' ? sleeve : look.accessory === 'wraps' ? '#ece4d2' : skin, s);
   circle(ctx, armF[2][0], armF[2][1], 6.2 * s, skin, s);
   if (f.def.id === 'raiken' && f.state === 'attack' && f.move?.special) {
     ctx.fillStyle = 'rgba(160,220,255,0.85)';
@@ -361,8 +366,12 @@ export function drawHead(ctx, f, x, y, s, facing, tilt = 0, big = false) {
   ctx.beginPath(); ctx.moveTo(r * 0.2, r * 0.6); ctx.lineTo(r * 0.75, r * 0.75); ctx.lineTo(r * 0.85, r * 0.2); ctx.fill();
   // eyes
   const ex = r * 0.42, ey = r * 0.05;
-  if (look.accessory === 'blindfold') {
-    ctx.fillStyle = '#0e0f18'; ctx.fillRect(-r * 0.95, -r * 0.22, r * 1.9, r * 0.42);
+  if (look.accessory === 'eyeband') {
+    // polished silver eye-band with a small gem at the centre
+    ctx.fillStyle = OUT; ctx.fillRect(-r * 0.97, -r * 0.2, r * 1.94, r * 0.34);
+    ctx.fillStyle = '#c8cedc'; ctx.fillRect(-r * 0.95, -r * 0.17, r * 1.9, r * 0.28);
+    ctx.fillStyle = '#eef2fa'; ctx.fillRect(-r * 0.95, -r * 0.15, r * 1.9, r * 0.07);
+    ctx.fillStyle = look.eye; ctx.beginPath(); ctx.moveTo(r * 0.42, -r * 0.2); ctx.lineTo(r * 0.54, -r * 0.03); ctx.lineTo(r * 0.42, r * 0.14); ctx.lineTo(r * 0.3, -r * 0.03); ctx.closePath(); ctx.fill();
   } else {
     ctx.fillStyle = '#fff';
     ctx.beginPath(); ctx.ellipse(ex, ey, r * 0.2, r * 0.25, 0, 0, Math.PI * 2); ctx.fill();
@@ -371,20 +380,22 @@ export function drawHead(ctx, f, x, y, s, facing, tilt = 0, big = false) {
     ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex + r * 0.03, ey - r * 0.06, r * 0.04, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = OUT; ctx.lineWidth = 2.2 * s;
     ctx.beginPath(); ctx.moveTo(ex - r * 0.25, ey - r * 0.32); ctx.lineTo(ex + r * 0.25, ey - r * 0.25); ctx.stroke();
-    if (look.marks === 'whiskers') {
-      ctx.lineWidth = 1.4 * s;
-      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(r * 0.15, r * (0.3 + i * 0.12)); ctx.lineTo(r * 0.55, r * (0.28 + i * 0.12)); ctx.stroke(); }
+    if (look.marks === 'plaster') {
+      // sticking plaster across the cheek
+      ctx.save(); ctx.translate(r * 0.2, r * 0.42); ctx.rotate(-0.35);
+      ctx.fillStyle = '#f4e2c4'; ctx.fillRect(-r * 0.2, -r * 0.08, r * 0.4, r * 0.16);
+      ctx.strokeStyle = '#b89a70'; ctx.lineWidth = 1 * s; ctx.strokeRect(-r * 0.2, -r * 0.08, r * 0.4, r * 0.16);
+      ctx.restore();
     }
   }
-  if (look.accessory === 'markings') {
-    ctx.strokeStyle = '#1a0a10'; ctx.lineWidth = 1.8 * s;
-    ctx.beginPath(); ctx.moveTo(ex - r * 0.15, ey + r * 0.3); ctx.lineTo(ex + r * 0.15, ey + r * 0.3); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(ex - r * 0.05, ey + r * 0.42); ctx.lineTo(ex + r * 0.25, ey + r * 0.42); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(r * 0.1, -r * 0.45); ctx.lineTo(r * 0.5, -r * 0.55); ctx.stroke();
-    // second pair of eyes
-    ctx.fillStyle = look.eye; ctx.beginPath(); ctx.ellipse(ex - r * 0.05, ey + r * 0.32, r * 0.08, r * 0.04, 0, 0, Math.PI * 2); ctx.fill();
+  if (look.accessory === 'oniStripes') {
+    // oni war paint: two red fangs sweeping down from the cheekbone to the jaw
+    ctx.fillStyle = '#c8102e';
+    for (const k of [0, 1]) {
+      ctx.beginPath(); ctx.moveTo(-r * 0.25 + k * r * 0.2, r * 0.22 + k * r * 0.12); ctx.lineTo(r * 0.08 + k * r * 0.2, r * 0.28 + k * r * 0.12);
+      ctx.lineTo(-r * 0.05 + k * r * 0.2, r * 0.62 + k * r * 0.06); ctx.closePath(); ctx.fill();
+    }
   }
-  if (id === 'karasu') { ctx.strokeStyle = '#3a2028'; ctx.lineWidth = 1.5 * s; ctx.beginPath(); ctx.moveTo(ex - r * 0.1, ey + r * 0.25); ctx.lineTo(ex - r * 0.1, ey + r * 0.55); ctx.stroke(); }
   // mouth
   ctx.strokeStyle = OUT; ctx.lineWidth = 1.6 * s;
   ctx.beginPath(); ctx.moveTo(r * 0.42, r * 0.55); ctx.lineTo(r * 0.62, r * 0.53); ctx.stroke();
@@ -392,17 +403,22 @@ export function drawHead(ctx, f, x, y, s, facing, tilt = 0, big = false) {
   ctx.fillStyle = OUT; hairShape(ctx, look.hairStyle, r, false, f.anim || 0); ctx.fill();
   ctx.fillStyle = look.hair; ctx.save(); ctx.translate(0, -1.2 * s); ctx.scale(0.95, 0.95); hairShape(ctx, look.hairStyle, r, false, f.anim || 0); ctx.fill(); ctx.restore();
   // accessories
-  if (look.accessory === 'headband' || look.accessory === 'forehead') {
-    ctx.fillStyle = look.accessory === 'headband' ? '#2a3a8a' : '#c22a3a';
-    ctx.fillRect(-r * 0.95, -r * 0.62, r * 1.9, r * 0.26);
-    if (look.accessory === 'headband') {
-      ctx.fillStyle = '#c9ced8'; ctx.fillRect(-r * 0.15, -r * 0.66, r * 0.9, r * 0.34);
-      ctx.strokeStyle = '#555c6a'; ctx.lineWidth = 1.2 * s; ctx.beginPath(); ctx.arc(r * 0.3, -r * 0.5, r * 0.08, 0, Math.PI * 2); ctx.stroke();
-      // tails
-      ctx.fillStyle = '#2a3a8a';
-      const fl = Math.sin((f.anim || 0) * 0.15) * r * 0.2;
-      ctx.beginPath(); ctx.moveTo(-r * 0.9, -r * 0.6); ctx.lineTo(-r * 1.7, -r * 0.3 + fl); ctx.lineTo(-r * 1.6, -r * 0.15 + fl); ctx.lineTo(-r * 0.9, -r * 0.4); ctx.fill();
+  if (look.accessory === 'goggles') {
+    // flight goggles pushed up on the forehead: elastic strap plus two round lenses
+    ctx.fillStyle = look.top2; ctx.fillRect(-r * 0.95, -r * 0.7, r * 1.9, r * 0.2);
+    for (const gx of [0.12, 0.6]) {
+      ctx.fillStyle = OUT; ctx.beginPath(); ctx.arc(r * gx, -r * 0.62, r * 0.25, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#8fe8ff'; ctx.beginPath(); ctx.arc(r * gx, -r * 0.62, r * 0.17, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(r * (gx - 0.06), -r * 0.68, r * 0.05, 0, Math.PI * 2); ctx.fill();
     }
+  }
+  if (look.accessory === 'hairpin') {
+    // five-petal flower pin above the ear
+    const px = -r * 0.25, py = -r * 0.72;
+    ctx.fillStyle = OUT; ctx.beginPath(); ctx.arc(px, py, r * 0.34, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = look.accent;
+    for (let k = 0; k < 5; k++) { const a = k * 1.2566; ctx.beginPath(); ctx.arc(px + Math.cos(a) * r * 0.15, py + Math.sin(a) * r * 0.15, r * 0.13, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#ffd23a'; ctx.beginPath(); ctx.arc(px, py, r * 0.08, 0, Math.PI * 2); ctx.fill();
   }
   if (look.horns) {
     // two short curved horns
@@ -414,7 +430,7 @@ export function drawHead(ctx, f, x, y, s, facing, tilt = 0, big = false) {
     }
   }
   if (look.accessory === 'collar') { ctx.fillStyle = '#141826'; ctx.fillRect(-r * 0.8, r * 0.75, r * 1.6, r * 0.45); }
-  if (look.accessory === 'hood') { ctx.fillStyle = look.top2; ctx.fillRect(-r * 0.9, r * 0.82, r * 1.4, r * 0.35); }
+
   ctx.restore();
 }
 
@@ -463,15 +479,28 @@ function hairShape(ctx, style, r, back, anim) {
         ctx.lineTo(r * 0.2, -r * 0.3); ctx.lineTo(r * 0.05, -r * 0.55); ctx.quadraticCurveTo(-r * 0.4, -r * 0.6, -r * 0.9, -r * 0.4);
       }
       break;
-    case 'duck': // spiky back, bangs framing face
+    case 'topknot': // short cropped hair with a tied topknot and a single long fringe lock
       if (back) {
-        ctx.moveTo(-r * 0.7, r * 0.3); ctx.lineTo(-r * 1.6, -r * 0.2); ctx.lineTo(-r * 1.1, -r * 0.6); ctx.lineTo(-r * 1.7, -r * 0.95);
-        ctx.lineTo(-r * 0.9, -r * 1.15); ctx.lineTo(-r * 0.5, -r * 1.45); ctx.lineTo(r * 0.3, -r * 1.2); ctx.lineTo(r * 1.0, -r * 0.7);
-        ctx.quadraticCurveTo(0, -r * 0.4, -r * 0.7, r * 0.3);
+        ctx.moveTo(-r * 0.95, r * 0.15); ctx.quadraticCurveTo(-r * 1.2, -r * 1.1, r * 0.1, -r * 1.12);
+        ctx.quadraticCurveTo(r * 1.1, -r * 1.0, r * 0.98, -r * 0.3); ctx.quadraticCurveTo(0, -r * 0.5, -r * 0.95, r * 0.15);
+        // knot and tail
+        ctx.moveTo(-r * 0.55, -r * 0.95); ctx.lineTo(-r * 0.35, -r * 1.45); ctx.lineTo(-r * 0.05, -r * 1.42); ctx.lineTo(-r * 0.1, -r * 1.05);
+        ctx.moveTo(-r * 0.4, -r * 1.35); ctx.lineTo(-r * 1.25 + sway, -r * 1.15); ctx.lineTo(-r * 1.55 + sway, -r * 0.55); ctx.lineTo(-r * 0.6, -r * 1.05);
       } else {
-        ctx.moveTo(-r * 0.7, -r * 0.7); ctx.quadraticCurveTo(0, -r * 1.25, r * 0.9, -r * 0.75);
-        ctx.lineTo(r * 1.0, r * 0.45); ctx.lineTo(r * 0.82, -r * 0.3); ctx.lineTo(r * 0.55, -r * 0.4); ctx.lineTo(r * 0.3, -r * 0.2);
-        ctx.quadraticCurveTo(-r * 0.2, -r * 0.6, -r * 0.7, -r * 0.7);
+        ctx.moveTo(-r * 0.85, -r * 0.5); ctx.quadraticCurveTo(-r * 0.1, -r * 1.2, r * 0.85, -r * 0.75);
+        ctx.lineTo(r * 0.92, -r * 0.45); ctx.lineTo(r * 0.7, -r * 0.62); ctx.lineTo(r * 0.78, r * 0.15); ctx.lineTo(r * 0.6, -r * 0.6);
+        ctx.quadraticCurveTo(-r * 0.1, -r * 0.72, -r * 0.85, -r * 0.5);
+      }
+      break;
+    case 'feather': // layered, swept-back feather cut with pointed tips at the nape
+      if (back) {
+        ctx.moveTo(-r * 0.7, r * 0.5); ctx.lineTo(-r * 1.5, r * 0.25 + sway); ctx.lineTo(-r * 1.05, r * 0.0); ctx.lineTo(-r * 1.65, -r * 0.4 + sway);
+        ctx.lineTo(-r * 1.1, -r * 0.6); ctx.lineTo(-r * 1.45, -r * 1.05 + sway); ctx.lineTo(-r * 0.6, -r * 1.1); ctx.quadraticCurveTo(r * 0.3, -r * 1.35, r * 1.0, -r * 0.7);
+        ctx.lineTo(r * 0.95, -r * 0.2); ctx.quadraticCurveTo(0, -r * 0.5, -r * 0.7, r * 0.5);
+      } else {
+        ctx.moveTo(-r * 0.9, -r * 0.35); ctx.quadraticCurveTo(-r * 0.3, -r * 1.25, r * 0.75, -r * 0.95);
+        ctx.lineTo(r * 1.05, -r * 0.4); ctx.lineTo(r * 0.72, -r * 0.55); ctx.lineTo(r * 0.62, -r * 0.2); ctx.lineTo(r * 0.42, -r * 0.55);
+        ctx.quadraticCurveTo(-r * 0.3, -r * 0.62, -r * 0.9, -r * 0.35);
       }
       break;
     case 'wild': // big shaggy mane sweeping back and down to the nape

@@ -4,8 +4,8 @@
 import { rng } from './sim.js';
 
 export const STAGES = [
-  { id: 'village', name: 'Leafshade Rooftops', time: 'Dusk' },
-  { id: 'shrine', name: 'Cursed Shrine', time: 'Blood Moon' },
+  { id: 'village', name: 'Maplewind Rooftops', time: 'Dusk' },
+  { id: 'torii', name: 'Torii Hilltop', time: 'Blood Moon' },
   { id: 'city', name: 'Neon District Rooftop', time: 'Midnight' },
 ];
 
@@ -18,7 +18,7 @@ function geo(id) {
     for (let i = 0; i < 11; i++) g.far.push({ x: i * 340 - 200 + r() * 120, h: 180 + r() * 160, w: 380 + r() * 200 });
     for (let i = 0; i < 22; i++) g.mid.push({ x: i * 170 - 300 + r() * 60, h: 70 + r() * 110, w: 110 + r() * 70, roof: r() < 0.6, lit: r() });
     for (let i = 0; i < 40; i++) g.bits.push({ x: r() * 2400, y: r() * 500, sp: 0.4 + r() * 0.8, ph: r() * 6 });
-  } else if (id === 'shrine') {
+  } else if (id === 'torii') {
     for (let i = 0; i < 24; i++) g.far.push({ x: i * 150 - 300 + r() * 60, h: 120 + r() * 200, w: 30 + r() * 30 });
     for (let i = 0; i < 10; i++) g.mid.push({ x: i * 300 - 200 + r() * 80, lantern: r() < 0.7 });
     for (let i = 0; i < 50; i++) g.bits.push({ x: r() * 2400, y: r() * 500, sp: 0.3 + r() * 0.6, ph: r() * 6 });
@@ -59,7 +59,7 @@ const LAYERS = {
       }
     } },
   ],
-  shrine: [
+  torii: [
     { d: 0.3, h: 420, paint(ctx, P, s, gy, g) {
       ctx.strokeStyle = '#12060c';
       for (const tr of g.far) {
@@ -114,7 +114,7 @@ const SKY = {
     ctx.fillStyle = 'rgba(255,235,180,0.9)';
     ctx.beginPath(); ctx.arc(W * 0.7, gy - 180 * s, 60 * s, 0, Math.PI * 2); ctx.fill();
   },
-  shrine(ctx, W, H, gy, s) {
+  torii(ctx, W, H, gy, s) {
     const sky = ctx.createLinearGradient(0, 0, 0, gy);
     sky.addColorStop(0, '#07040d'); sky.addColorStop(0.6, '#2a0718'); sky.addColorStop(1, '#5a0f24');
     ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
@@ -207,7 +207,7 @@ export function drawStage(ctx, stageIdx, view, t, dim = 0, quality = 1) {
       if (x < rect.x + W) ctx.fillRect(x, groundY, 3 * s, rect.y + H - groundY);
     }
     ctx.fillStyle = '#a3624a'; ctx.fillRect(rect.x, groundY, W, 6 * s);
-  } else if (st.id === 'shrine') {
+  } else if (st.id === 'torii') {
     blit(0); blit(1);
     // lanterns (flicker)
     for (const l of g.mid) {

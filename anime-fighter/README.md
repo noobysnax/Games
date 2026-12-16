@@ -1,7 +1,7 @@
 # Cursed Shinobi Clash
 
 A mobile-first 2D fighting game that runs in the browser. Its roster of original fighters is inspired by shonen-anime
-archetypes: a whirlwind ninja with clones, a blindfolded gravity sorcerer, a crimson-fisted brawler, a storm swordsman,
+archetypes: a whirlwind ninja with clones, a veiled gravity sorcerer, a hex-fisted brawler, a storm swordsman,
 an ink-beast tamer, a blossom brawler, a horned demon king and a crow illusionist. All art and sound are generated in code.
 It has no assets, no dependencies and no build step.
 

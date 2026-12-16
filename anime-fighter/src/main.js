@@ -265,7 +265,7 @@ function startFight({ p1, p2, stage = 0, level = 'normal', training = false, tut
   G.match.p2Level = level;
   G.ai = training || tutorial ? null : createAI(level);
   G.last = { p1, p2, stage, level, training, tutorial, boss };
-  G.roundEndAt = 0; adapt.skip = 8; adapt.win.length = 0;
+  G.roundEndAt = 0; adapt.skip = 8; adapt.win.length = 0; adapt.n = 0;
   G.paused = false; G.resultTimer = 0;
   R.particles.length = 0; R.texts.length = 0; R.cam.x = 800; R.cutin = null;
   $('#trainBox').hidden = !training;
@@ -587,27 +587,35 @@ function trySkipOutro() {
 }
 document.addEventListener('pointerdown', () => { if (G.screen === 'fight') trySkipOutro(); }, true);
 
-// Adaptive render resolution: drop the backing-store scale when frames run long, creep back up when there is headroom.
+// Adaptive render resolution. Decisions use the MEDIAN frame time of a rolling ~1.5 s window, so isolated long frames
+// (GC, a tab hiccup, a 150 ms stall) never move it: at least half of the recent frames must be slow. Step back up
+// after ~3 s of good frames. A failed step-up blocks that scale for 10 s only, so the scale always recovers to the cap.
+// A value is persisted only after it has held for 10 s, so transient stalls are never remembered across sessions.
+const ADAPT_WIN = 90, ADAPT_EVERY = 12;
 function adapt(dt) {
-  if (adapt.skip > 0) { adapt.skip--; return; }
-  const w = adapt.win;
-  w.push(dt);
-  const sum = w.reduce((a, b) => a + b, 0);
-  if (w.length < 8 || (sum < 400 && w.length < 24)) return; // ~0.4 s windows, at least 8 frames
-  const avg = sum / w.length;
-  w.length = 0;
-  if (avg > 20 && R.scale > SCALE_MIN) {
-    adapt.failed = R.scale;
-    const next = Math.min(R.scale - 0.25, Math.floor(R.scale * Math.sqrt(17 / avg) * 4) / 4);
-    setRenderScale(R, next); store.set('renderScale', R.scale);
-    adapt.good = 0; adapt.skip = 10;
-  } else if (avg < 17.6) {
-    adapt.good++;
+  const A = adapt;
+  if (A.skip > 0) { A.skip--; return; }
+  const w = A.win;
+  w.push(dt); if (w.length > ADAPT_WIN) w.shift();
+  A.since += dt;
+  if (A.since > 10000 && A.saved !== R.scale) { store.set('renderScale', R.scale); A.saved = R.scale; }
+  if (++A.n < ADAPT_EVERY || w.length < 24) return;
+  A.n = 0;
+  const sorted = [...w].sort((x, y) => x - y);
+  const med = sorted[sorted.length >> 1];
+  const now = performance.now();
+  if (now > A.failedUntil) A.failed = 99;
+  const change = next => { setRenderScale(R, next); A.since = 0; A.good = 0; A.skip = 10; w.length = 0; };
+  if (med > 20 && R.scale > SCALE_MIN) {
+    A.failed = R.scale; A.failedUntil = now + 10000;
+    change(Math.max(SCALE_MIN, Math.min(R.scale - 0.25, Math.floor(R.scale * Math.sqrt(17 / med) * 4) / 4)));
+  } else if (med < 17.6) {
     const up = R.scale + 0.25;
-    if (adapt.good >= 8 && up <= R.cap && up < adapt.failed) { setRenderScale(R, up); store.set('renderScale', R.scale); adapt.good = 0; adapt.skip = 10; }
-  } else adapt.good = 0;
+    if (++A.good >= 15 && up <= R.cap && up < A.failed) change(up);
+  } else A.good = 0;
 }
-adapt.win = []; adapt.good = 0; adapt.failed = 99; adapt.skip = 0;
+adapt.win = []; adapt.good = 0; adapt.n = 0; adapt.failed = 99; adapt.failedUntil = 0; adapt.skip = 0;
+adapt.since = 0; adapt.saved = null;
 
 const tutBoxEl = $('#tutBox');
 // ---------------- main loop ----------------

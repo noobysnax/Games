@@ -82,6 +82,19 @@ function computeView(R, m, opts = {}) {
 
 const toScreen = (v, x, y) => [v.rect.x + (x - v.x0) * v.s, v.groundY - y * v.s];
 
+// Screen boxes around each fighter's head and shoulders (hair, horns and a raised victory fist included).
+// HUD text is placed so it never overlaps these.
+function headBoxes(v, m) {
+  return m.p.map(f => {
+    const flat = (f.state === 'down' || f.state === 'ko') && f.y <= 0;
+    const [x, y0] = toScreen(v, f.x, f.y + (flat ? 70 : 205));
+    const y1 = toScreen(v, f.x, f.y + (flat ? 0 : 120))[1];
+    const hw = (flat ? 120 : 58) * v.s;
+    return { x0: x - hw, x1: x + hw, y0, y1 };
+  });
+}
+const overlaps = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+
 // ---------- particles ----------
 function addP(R, p) {
   if (R.particles.length >= MAX_PARTICLES) R.particles.shift();
@@ -103,7 +116,7 @@ export function onEvent(R, e, m) {
       if (e.fx === 'spark') {
         R.flash = 10; R.flashColor = '#000';
         for (let i = 0; i < 18; i++) addP(R, { type: 'bolt', x: e.x, y: e.y, a: r() * Math.PI * 2, len: 80 + r() * 140, life: 18, color: i % 2 ? '#ff1030' : '#111' });
-        addText(R, 'CRIMSON SPARK!', e.x, e.y + 80, '#ff2040', 40);
+        addText(R, 'EMBER BREAK!', e.x, e.y + 80, '#ff2040', 40);
       }
       if (e.power >= 2) R.flash = Math.max(R.flash, 3);
       if (e.fx === 'lightning' || e.fx === 'dragon') for (let i = 0; i < 4; i++) addP(R, { type: 'bolt', x: e.x, y: e.y, a: r() * Math.PI * 2, len: 50 + r() * 60, life: 10, color: '#bfe8ff' });
@@ -331,7 +344,7 @@ function drawMoveFx(R, v, f, t) {
     g.addColorStop(0, hexA(f.def.look.aura, 0.0)); g.addColorStop(0.6, hexA(f.def.look.aura, 0.28)); g.addColorStop(1, hexA(f.def.look.aura, 0));
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(fx, fy - 85 * s, 90 * s, 130 * s, 0, 0, Math.PI * 2); ctx.fill();
   }
-  if (!active && !(mv.fx === 'voidlance' && f.mf > mv.startup - 18)) return;
+  if (!active && !(mv.fx === 'prismlance' && f.mf > mv.startup - 18)) return;
   switch (mv.fx) {
     case 'orb': { const hx = fx + f.facing * 70 * s, hy = fy - 100 * s;
       const g = ctx.createRadialGradient(hx, hy, 2, hx, hy, 36 * s); g.addColorStop(0, '#fff'); g.addColorStop(0.4, '#7fd0ff'); g.addColorStop(1, 'rgba(60,140,255,0)');
@@ -344,7 +357,7 @@ function drawMoveFx(R, v, f, t) {
         drawFighter(ctx, { ...f, state: 'attack', anim: f.anim + i * 10, mf: mv.startup + ((f.mf + i * 2) % 6) }, fx + off * s * f.facing, fy - (i % 2) * 30 * s, s, { alpha: 0.55 });
       }
       break; }
-    case 'voidlance': {
+    case 'prismlance': {
       const len = 1500 * s, y = fy - 115 * s, x0 = fx + f.facing * 40 * s;
       const grow = Math.min(1, (f.mf - mv.startup + 18) / 22);
       const hgt = 170 * s * (active ? 1 : grow * 0.4);
@@ -355,7 +368,7 @@ function drawMoveFx(R, v, f, t) {
       ctx.fillStyle = '#e8d0ff'; ctx.beginPath(); ctx.arc(x0, y, hgt * 0.45 + 10 * s, 0, Math.PI * 2); ctx.fill();
       if (active) { R.flash = Math.max(R.flash, 1); R.flashColor = '#c9f'; }
       break; }
-    case 'shrine': {
+    case 'carnage': {
       ctx.save(); ctx.fillStyle = 'rgba(60,0,10,0.35)'; ctx.fillRect(v.rect.x, v.rect.y, v.rect.w, v.rect.h);
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5 * s;
       for (let i = 0; i < 14; i++) {
@@ -387,16 +400,20 @@ function drawMoveFx(R, v, f, t) {
       for (let i = 0; i < 7; i++) { const ex = rc.x + ((i * 211 + t * 2) % rc.w); ctx.fillRect(ex, v.groundY - lvl * 0.5, 6 * s, 3 * s); ctx.fillRect(ex + 10 * s, v.groundY - lvl * 0.5, 6 * s, 3 * s); }
       ctx.restore();
       break; }
-    case 'dream': { // Scarlet Dream: the world turns red under a giant moon, crows swarm
+    case 'reverie': { // Raven Reverie: the world sinks into a violet night under a pale crescent, feathers and crows swirl
       const rc = v.rect, k = Math.min(1, (f.mf - mv.startup + 3) / 5);
       ctx.save();
       ctx.globalCompositeOperation = 'multiply';
-      ctx.fillStyle = `rgba(255,30,40,${0.95 * k})`; ctx.fillRect(rc.x, rc.y, rc.w, rc.h);
+      ctx.fillStyle = `rgba(110,70,210,${0.9 * k})`; ctx.fillRect(rc.x, rc.y, rc.w, rc.h);
       ctx.globalCompositeOperation = 'source-over';
-      const mx = rc.x + rc.w * 0.5, my = rc.y + rc.h * 0.36, mr = Math.min(rc.w, rc.h) * 0.36 * k;
-      ctx.fillStyle = 'rgba(255,30,40,0.95)'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#1a0004'; ctx.lineWidth = 3 * s;
-      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(mx, my, mr * (0.35 + i * 0.22), 0, Math.PI * 2); ctx.stroke(); }
+      const mx = rc.x + rc.w * 0.5, my = rc.y + rc.h * 0.34, mr = Math.min(rc.w, rc.h) * 0.3 * k;
+      ctx.fillStyle = 'rgba(236,226,255,0.95)'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(40,20,90,0.98)'; ctx.beginPath(); ctx.arc(mx + mr * 0.42, my - mr * 0.18, mr * 0.9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(220,200,255,0.8)';
+      for (let i = 0; i < 26; i++) {
+        const px = rc.x + ((i * 83 + t * (3 + i % 4)) % (rc.w + 40)) - 20, py = rc.y + ((i * 47 + t * (1.5 + i % 3)) % rc.h);
+        ctx.beginPath(); ctx.ellipse(px, py, 7 * s, 2.2 * s, t * 0.08 + i, 0, Math.PI * 2); ctx.fill();
+      }
       for (let i = 0; i < 16; i++) drawCrow(ctx, rc.x + ((i * 97 + t * (4 + i % 3)) % (rc.w + 60)) - 30, my + Math.sin(t * 0.1 + i) * rc.h * 0.3, (9 + i % 4) * s, t + i * 3, 0.95);
       ctx.restore();
       break; }
@@ -414,7 +431,7 @@ function drawMoveFx(R, v, f, t) {
       ctx.fillStyle = 'rgba(255,170,200,0.5)'; ctx.beginPath(); ctx.ellipse(hx, fy, 160 * s, 20 * s, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
       break; }
-    case 'cursed': case 'spark': {
+    case 'hexfist': case 'spark': {
       const hx = fx + f.facing * 70 * s, hy = fy - 100 * s;
       ctx.strokeStyle = mv.fx === 'spark' ? '#ff1030' : '#ff4d6d'; ctx.lineWidth = 3 * s;
       for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + (Math.random() - 0.5) * 70 * s, hy + (Math.random() - 0.5) * 70 * s); ctx.stroke(); }
@@ -675,12 +692,25 @@ function drawHUD(R, v, m, opts) {
     const cs = R.comboShow[i];
     if (cs && cs.t > 0 && !m.superFreeze) {
       cs.t--;
-      const cxx = left ? rect.x + 14 + (opts.safeLeft || 0) : rect.x + W - 14 - (opts.safeRight || 0) - (opts.padRight || 0);
-      const cyy = Math.max(v.hud.bottom + fs * 1.6, rect.y + rect.h * 0.40);
-      ctx.globalAlpha = Math.min(1, cs.t / 15);
-      outlineText(ctx, `${cs.n}`, cxx, cyy, Math.round(fs * 2.6), '#ffe36a', left ? 'left' : 'right');
-      outlineText(ctx, 'HITS', cxx, cyy + fs * 1.9, Math.max(12, Math.round(fs * 1.1)), '#fff', left ? 'left' : 'right');
-      outlineText(ctx, `${cs.dmg} dmg`, cxx, cyy + fs * 3.1, Math.max(12, Math.round(fs * 0.85)), '#ffb0b0', left ? 'left' : 'right');
+      // in the band right under the HUD, on the attacker's side; slides sideways if a head is in that band
+      const minX = rect.x + 14 + (opts.safeLeft || 0), maxX = rect.x + W - 14 - (opts.safeRight || 0) - (opts.padRight || 0);
+      const cyy = v.hud.bottom + fs * 1.6;
+      ctx.font = `italic 900 ${Math.round(fs * 2.6)}px "Arial Black", Impact, system-ui, sans-serif`;
+      const bw = Math.max(ctx.measureText(`${cs.n}`).width, fs * 5.2) + 6;
+      const box = x => ({ x0: x, x1: x + bw, y0: cyy - fs * 1.4, y1: cyy + fs * 3.6 });
+      const heads = headBoxes(v, m);
+      const want = left ? minX : maxX - bw;
+      const cands = [want];
+      for (const hb of heads) cands.push(hb.x1 + 6, hb.x0 - 6 - bw);
+      let bx = null;
+      for (const c of cands.filter(c => c >= minX && c + bw <= maxX).sort((a, b) => Math.abs(a - want) - Math.abs(b - want))) {
+        if (!heads.some(hb => overlaps(box(c), hb))) { bx = c; break; }
+      }
+      ctx.globalAlpha = Math.min(1, cs.t / 15) * (bx === null ? 0.45 : 1);
+      const cxx = bx === null ? want : bx;
+      outlineText(ctx, `${cs.n}`, cxx, cyy, Math.round(fs * 2.6), '#ffe36a', 'left');
+      outlineText(ctx, 'HITS', cxx, cyy + fs * 1.9, Math.max(12, Math.round(fs * 1.1)), '#fff', 'left');
+      outlineText(ctx, `${cs.dmg} dmg`, cxx, cyy + fs * 3.1, Math.max(12, Math.round(fs * 0.85)), '#ffb0b0', 'left');
       ctx.globalAlpha = 1;
     }
   }
@@ -701,17 +731,38 @@ function drawHUD(R, v, m, opts) {
 function drawAnnouncer(R, v, m, opts) {
   const ctx = R.ctx, rect = v.rect;
   const big = Math.max(30, Math.min(84, rect.w / 10, rect.h * 0.15));
-  // announcements sit just under the HUD so they never hide the fighters' heads or victory poses
-  const cx = rect.x + rect.w / 2, cy = Math.min(rect.y + rect.h * 0.42, v.hud.bottom + big * 0.62 + 6);
+  const cx = rect.x + rect.w / 2;
+  const heads = headBoxes(v, m);
+  // Draws centred lines in the band right under the HUD. The block shrinks (down to 55%) so its bottom stays above
+  // every head that sits under it; announcements never hide the fighters' heads or victory poses.
+  const block = lines => {
+    const top = v.hud.bottom + 4;
+    let k = 1;
+    for (let it = 0; it < 3; it++) {
+      const H = lines.reduce((a, l) => a + l.size * k * 1.08, 0);
+      let halfW = 0;
+      for (const l of lines) { ctx.font = `italic 900 ${Math.round(l.size * k)}px "Arial Black", Impact, system-ui, sans-serif`; halfW = Math.max(halfW, ctx.measureText(l.text).width / 2 + 8); }
+      let floor = Math.max(top + 1, rect.y + rect.h * 0.55);
+      for (const hb of heads) if (hb.x0 < cx + halfW && hb.x1 > cx - halfW) floor = Math.min(floor, hb.y0 - 4);
+      const need = Math.max(0.55, Math.min(1, (floor - top) / (H / k)));
+      if (Math.abs(need - k) < 0.01) break;
+      k = need;
+    }
+    let y = top;
+    for (const l of lines) {
+      const sz = Math.round(l.size * k);
+      y += sz * 0.54; outlineText(ctx, l.text, cx, y, sz, l.color); y += sz * 0.54;
+    }
+  };
   if (m.phase === 'intro' && !m.training) {
     const t = 100 - m.phaseTimer;
     if (m.phaseTimer > 30) {
       const k = Math.min(1, t / 10);
       const label = m.round >= 3 && m.wins[0] === m.wins[1] && m.wins[0] === m.roundsToWin - 1 ? 'FINAL ROUND' : `ROUND ${m.round}`;
-      ctx.globalAlpha = k; outlineText(ctx, label, cx, cy, Math.round(big * (1.4 - k * 0.4)), '#fff'); ctx.globalAlpha = 1;
+      ctx.globalAlpha = k; block([{ text: label, size: big * (1.4 - k * 0.4), color: '#fff' }]); ctx.globalAlpha = 1;
     } else {
       const k = 1 - m.phaseTimer / 30;
-      outlineText(ctx, 'FIGHT!', cx, cy, Math.round(big * (1 + k * 0.3)), '#ffd23a');
+      block([{ text: 'FIGHT!', size: big * (1 + k * 0.3), color: '#ffd23a' }]);
     }
   }
   if (m.phase === 'roundEnd' || m.phase === 'matchEnd') {
@@ -720,12 +771,13 @@ function drawAnnouncer(R, v, m, opts) {
     if (t < total * 0.56 && m.phase === 'roundEnd') {
       const label = m.roundResult === 'time' ? 'TIME' : m.roundResult === 'double' ? 'DOUBLE K.O.' : 'K.O.';
       const k = Math.min(1, t / 8);
-      outlineText(ctx, label, cx, cy, Math.round(big * (2 - k)), m.roundResult === 'time' ? '#fff' : '#ff3a3a');
+      block([{ text: label, size: big * (2 - k), color: m.roundResult === 'time' ? '#fff' : '#ff3a3a' }]);
     } else if (m.phase === 'roundEnd') {
       const label = m.roundWinner < 0 ? 'DRAW' : `${m.p[m.roundWinner].def.name} WINS`;
-      outlineText(ctx, label, cx, cy, Math.round(big * 0.75), '#fff');
+      const lines = [{ text: label, size: big * 0.75, color: '#fff' }];
       if (m.roundResult === 'ko' && m.roundWinner >= 0 && m.p[m.roundWinner].hp === m.p[m.roundWinner].maxHp)
-        outlineText(ctx, 'PERFECT', cx, cy + big * 0.8, Math.round(big * 0.5), '#ffd23a');
+        lines.push({ text: 'PERFECT', size: big * 0.5, color: '#ffd23a' });
+      block(lines);
     }
   }
 }

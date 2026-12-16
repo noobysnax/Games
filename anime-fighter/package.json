@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "node tools/serve.mjs",
-    "test": "node test/sim.test.mjs",
+    "test": "node test/sim.test.mjs && node test/names.test.mjs",
     "smoke": "node test/smoke.mjs"
   }
 }

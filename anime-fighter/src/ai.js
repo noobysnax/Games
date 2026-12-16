@@ -7,7 +7,7 @@ import { emptyInput, STAGE_W } from './sim.js';
 // opponent is in jab range and has been attacking a lot (covers the reaction window being longer than a jab).
 // tech: chance to break a throw by pressing H in time.
 export const LEVELS = {
-  easy:   { react: 26, block: 0.22, aggr: 0.35, combo: 0.25, special: 0.12, superUse: 0.35, antiAir: 0.18, throwP: 0.08, punish: 0.25, idle: 0.35, guard: 0.2,  reversal: 0.1,  preBlock: 0.1, tech: 0.1 },
+  easy:   { react: 34, block: 0.12, aggr: 0.3,  combo: 0.05, special: 0.05, superUse: 0.3,  antiAir: 0.12, throwP: 0.06, punish: 0.12, idle: 0.9,  guard: 0.05, reversal: 0.03, preBlock: 0.02, tech: 0.05 },
   normal: { react: 16, block: 0.5,  aggr: 0.55, combo: 0.5,  special: 0.25, superUse: 0.7,  antiAir: 0.45, throwP: 0.25, punish: 0.6,  idle: 0.12, guard: 0.75, reversal: 0.5,  preBlock: 0.6, tech: 0.4 },
   hard:   { react: 10, block: 0.78, aggr: 0.7,  combo: 0.9,  special: 0.35, superUse: 0.95, antiAir: 0.75, throwP: 0.45, punish: 0.9,  idle: 0.03, guard: 0.75, reversal: 0.7,  preBlock: 0.6, tech: 0.7 },
   boss:   { react: 8,  block: 0.85, aggr: 0.8,  combo: 1.0,  special: 0.4,  superUse: 1.0,  antiAir: 0.85, throwP: 0.5,  punish: 0.95, idle: 0.0,  guard: 0.8,  reversal: 0.8,  preBlock: 0.7, tech: 0.8 },
