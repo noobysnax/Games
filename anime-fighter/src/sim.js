@@ -7,7 +7,7 @@ export const GRAVITY = 0.85;
 export const ROUND_TIME = 99;
 export const MAX_SEPARATION = 900;
 export const BUFFER = 8;          // input buffer window, frames
-export const THROW = { range: 120, startup: 5, dmg: 95, recovery: 26, whiff: 22 };
+export const THROW = { range: 120, startup: 5, dmg: 95, recovery: 26, whiff: 22, tech: 10 }; // tech: frames to break a grab with H
 const BUTTONS = ['light', 'heavy', 'special', 'super', 'block'];
 
 export function emptyInput() {
@@ -26,24 +26,26 @@ export function rng(seed) {
   };
 }
 
-function makeFighter(id, side) {
+function makeFighter(id, side, boss = false) {
   const def = getFighter(id);
+  // Arcade boss variant: +25% health and +10% damage, drawn with a boss aura
+  const hp = Math.round(def.stats.hp * (boss ? 1.25 : 1));
   return {
-    id: def.id, def, side, moves: buildMoves(def),
-    maxHp: def.stats.hp, hp: def.stats.hp, trailHp: def.stats.hp,
+    id: def.id, def, side, boss, moves: buildMoves(def, { dmgMul: boss ? 1.1 : 1 }),
+    maxHp: hp, hp, trailHp: hp,
     meter: 0, x: side === 0 ? STAGE_W / 2 - 170 : STAGE_W / 2 + 170, y: 0, vx: 0, vy: 0,
     facing: side === 0 ? 1 : -1, state: 'idle', timer: 0, move: null, mf: 0,
-    hitsDone: 0, lastHit: -99, moveHit: false, airUsed: false,
+    hitsDone: 0, lastHit: -99, moveHit: false, moveBlocked: false, airUsed: false,
     invuln: 0, blocking: false, crouch: false, combo: 0, comboDmg: 0, juggles: 0,
     flash: 0, prev: emptyInput(), buf: {}, dashT: 0, cd: 0, anim: 0, lastDamage: 0,
     stats: { hits: 0, blocks: 0, maxCombo: 0, supers: 0, specials: 0, throws: 0, dmg: 0 },
   };
 }
 
-export function createMatch({ p1 = 'kaito', p2 = 'sora', seed = 1, roundsToWin = 2, stage = 0, training = false } = {}) {
+export function createMatch({ p1 = 'kaito', p2 = 'sora', seed = 1, roundsToWin = 2, stage = 0, training = false, boss = false } = {}) {
   const m = {
-    frame: 0, rng: rng(seed), stage, training,
-    p: [makeFighter(p1, 0), makeFighter(p2, 1)],
+    frame: 0, rng: rng(seed), stage, training, boss,
+    p: [makeFighter(p1, 0), makeFighter(p2, 1, boss)],
     projectiles: [], events: [],
     phase: 'intro', phaseTimer: 100, round: 1, wins: [0, 0], roundsToWin,
     clock: ROUND_TIME * FPS, hitstop: 0, superFreeze: 0, superBy: -1, slowmo: 0,
@@ -83,10 +85,10 @@ function startMove(m, f, id) {
   } else if (mv.special) {
     if (f.cd > 0) return false;
     if (mv.kind === 'projectile' && m.projectiles.some(p => p.owner === f.side && !p.dead)) return false;
-    f.cd = 24; f.stats.specials++;
+    f.cd = mv.kind === 'projectile' ? 48 : 32; f.stats.specials++; // projectiles recharge slower (anti-spam)
     emit(m, { type: 'special', side: f.side, name: mv.name, id: f.id, fx: mv.fx || mv.proj?.kind });
   }
-  f.state = 'attack'; f.move = mv; f.mf = 0; f.hitsDone = 0; f.lastHit = -99; f.moveHit = false;
+  f.state = 'attack'; f.move = mv; f.mf = 0; f.hitsDone = 0; f.lastHit = -99; f.moveHit = false; f.moveBlocked = false;
   f.invuln = mv.invuln || 0;
   f.crouch = false;
   if (mv.air) f.airUsed = true;
@@ -174,7 +176,7 @@ function applyHit(m, atk, def, h, inpDef, hx, hy, isProj, hitIdx = 0) {
     def.state = 'counterStrike'; def.timer = 0; def.hitsDone = 0;
     atk.state = 'hitstun'; atk.timer = 30; atk.move = null; atk.vx = 0;
     m.hitstop = 10;
-    return true;
+    return 'counter';
   }
   const blocked = !h.unblockable && !(h.unblockableAir && !grounded(def)) && canBlock(def, inpDef, atk.x);
   const dir = (def.x >= atk.x ? 1 : -1);
@@ -188,11 +190,15 @@ function applyHit(m, atk, def, h, inpDef, hx, hy, isProj, hitIdx = 0) {
     m.hitstop = Math.max(m.hitstop, 4);
     emit(m, { type: 'block', side: def.side, x: hx, y: hy, power: h.dmg });
     if (!isProj && grounded(atk) && h.kind !== 'rush') atk.vx = -dir * 2.5;
-    return true;
+    return 'block';
   }
+  // Punish: first hit on an opponent stuck in recovery (or a whiffed throw) deals bonus damage
+  const punish = def.combo === 0 && ((def.state === 'attack' && def.move &&
+    def.mf >= def.move.startup + def.move.active) || (def.state === 'throw' && def.mf > THROW.startup && def.mf < 100));
   def.combo++;
   const scale = Math.max(0.35, 1 - 0.09 * (def.combo - 1));
-  const dmg = Math.max(1, Math.round(h.dmg * scale));
+  const dmg = Math.max(1, Math.round(h.dmg * scale * (punish ? 1.15 : 1)));
+  if (punish) { atk.stats.punishes = (atk.stats.punishes || 0) + 1; emit(m, { type: 'punish', side: atk.side, x: hx, y: hy }); }
   def.hp = Math.max(m.training ? 1 : 0, def.hp - dmg);
   def.comboDmg += dmg; def.lastDamage = m.frame;
   def.flash = 6; def.move = null; def.crouch = false;
@@ -218,7 +224,7 @@ function applyHit(m, atk, def, h, inpDef, hx, hy, isProj, hitIdx = 0) {
   emit(m, { type: 'hit', side: def.side, x: hx, y: hy, power, dmg, combo: def.combo, fx: h.fx || h.kind });
   if (def.combo >= 2) emit(m, { type: 'combo', side: atk.side, count: def.combo });
   if (def.hp <= 0) koFighter(m, def, dir);
-  return true;
+  return 'hit';
 }
 
 function koFighter(m, f, dir) {
@@ -262,6 +268,16 @@ function updateFighter(m, f, opp, inp) {
       break;
     case 'thrown':
       f.timer--;
+      // Throw tech: pressing H within the first frames of being grabbed breaks the throw
+      if (f.timer >= 18 - THROW.tech && f.buf.heavy !== undefined && f.buf.heavy >= f.grabbedAt && opp.state === 'throw') {
+        consume(f, 'heavy');
+        const dir = f.x >= opp.x ? 1 : -1;
+        f.state = 'land'; f.timer = 8; f.vx = dir * 7;
+        opp.state = 'land'; opp.timer = 12; opp.mf = 0; opp.vx = -dir * 7;
+        m.hitstop = Math.max(m.hitstop, 6);
+        emit(m, { type: 'tech', side: f.side, x: (f.x + opp.x) / 2, y: 110 });
+        break;
+      }
       if (f.timer <= 0) {
         f.state = 'juggle'; f.vy = 11; f.y = 1; f.vx = f.facing * -7; f.juggles = 5;
       }
@@ -273,7 +289,7 @@ function updateFighter(m, f, opp, inp) {
           !['ko', 'down', 'getup', 'juggle', 'thrown'].includes(opp.state) && !(opp.state === 'attack' && opp.move?.invuln);
         if (ok) {
           f.mf = 100; // success branch
-          opp.state = 'thrown'; opp.timer = 18; opp.move = null; opp.vx = 0;
+          opp.state = 'thrown'; opp.timer = 18; opp.move = null; opp.vx = 0; opp.grabbedAt = m.frame;
           opp.facing = -f.facing;
           opp.x = f.x + f.facing * 60;
           f.stats.throws++;
@@ -415,24 +431,29 @@ function updateAttack(m, f, opp, inp) {
       if (overlap(hb, hurtBox(opp))) {
         const ix = Math.max(hb.x0, Math.min(hb.x1, opp.x));
         const iy = Math.max(hb.y0, Math.min(hb.y1, opp.y + 110));
-        if (applyHit(m, f, opp, mv, opp.prev, ix, iy, false, f.hitsDone)) {
-          f.hitsDone++; f.lastHit = f.mf; f.moveHit = true;
+        const res = applyHit(m, f, opp, mv, opp.prev, ix, iy, false, f.hitsDone);
+        if (res) {
+          f.hitsDone++; f.lastHit = f.mf;
+          if (res === 'hit') f.moveHit = true; else if (res === 'block') f.moveBlocked = true;
           if (f.state !== 'attack') return; // countered
         }
       }
     }
   }
-  // Counter stance whiff -> strike follow-up never triggers; just recover.
-  // Cancels: after a connected hit (or on block), allowed chain moves come out from the buffer.
-  if (f.moveHit && mv.cancel && f.mf >= startup) {
-    if (mv.cancel.includes('J') && inp.up && grounded(f) && f.mf >= startup + active) {
+  // Cancels: on hit, the full chain list (L1 > L2 > L3 > H/S...). On block only specials and the super may
+  // cancel, so a mashed light string stops after the first blocked jab and can be interrupted.
+  if ((f.moveHit || f.moveBlocked) && mv.cancel && f.mf >= startup) {
+    const list = f.moveHit ? mv.cancel : mv.cancel.filter(id => id === 'S' || id === 'S2' || id === 'X');
+    if (f.moveHit && list.includes('J') && inp.up && grounded(f) && f.mf >= startup + active) {
       f.state = 'jump'; f.move = null; f.vy = 17.5 * f.def.stats.jump; f.y = 0.01; f.airUsed = false;
       f.vx = f.facing * 3; emit(m, { type: 'jump', side: f.side, x: f.x });
       return;
     }
-    if (tryAttack(m, f, opp, inp, mv.cancel)) return;
+    if (list.length && tryAttack(m, f, opp, inp, list)) return;
   }
-  if (f.mf >= startup + active + recovery) {
+  // Blocked enders (L3, H, ...) carry extra recovery, so they are punishable
+  const extra = f.moveBlocked && !f.moveHit ? (mv.blockPenalty || 0) : 0;
+  if (f.mf >= startup + active + recovery + extra) {
     f.state = grounded(f) ? 'idle' : 'jump';
     f.move = null; f.mf = 0;
     if (grounded(f)) tryAttack(m, f, opp, inp); // buffered follow-up
@@ -453,32 +474,33 @@ function spawnProjectile(m, f, opp, mv) {
 
 function updateProjectiles(m) {
   const ps = m.projectiles;
-  for (const p of ps) {
-    if (p.dead) continue;
-    p.age++;
-    p.x += p.vx;
-    if (p.age > p.life || p.x < -200 || p.x > STAGE_W + 200) { p.dead = true; continue; }
-    if (p.age < p.delay) continue;
-    const def = m.p[1 - p.owner];
-    const atk = m.p[p.owner];
-    const box = { x0: p.x - p.w / 2, x1: p.x + p.w / 2, y0: p.y, y1: p.y + p.h };
-    if (p.hitsDone < p.hits && (p.hitsDone === 0 || p.age - p.lastHit >= p.hitInterval) && overlap(box, hurtBox(def))) {
-      if (applyHit(m, atk, def, p, def.prev, p.x, p.y + p.h / 2, true, p.hitsDone)) {
-        p.hitsDone++; p.lastHit = p.age;
-        if (p.hitsDone >= p.hits && !p.super) p.dead = true;
-      }
-    }
-  }
+  for (const p of ps) if (!p.dead) updateProjectile(m, p);
   // projectile clash
   for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
     const a = ps[i], b = ps[j];
-    if (a.dead || b.dead || a.owner === b.owner || a.super || b.super || a.vx === 0 || b.vx === 0) continue;
-    if (Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < 80) {
+    const canClash = !(a.dead || b.dead || a.owner === b.owner || a.super || b.super || a.vx === 0 || b.vx === 0);
+    if (canClash && Math.abs(a.x - b.x) < (a.w + b.w) / 2 && Math.abs(a.y - b.y) < 80) {
       a.dead = b.dead = true;
       emit(m, { type: 'clash', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + 40 });
     }
   }
   if (ps.length > 12) m.projectiles = ps.filter(p => !p.dead);
+}
+
+function updateProjectile(m, p) {
+  p.age++;
+  p.x += p.vx;
+  if (p.age > p.life || p.x < -200 || p.x > STAGE_W + 200) { p.dead = true; return; }
+  if (p.age < p.delay) return;
+  const def = m.p[1 - p.owner];
+  const atk = m.p[p.owner];
+  const box = { x0: p.x - p.w / 2, x1: p.x + p.w / 2, y0: p.y, y1: p.y + p.h };
+  if (p.hitsDone < p.hits && (p.hitsDone === 0 || p.age - p.lastHit >= p.hitInterval) && overlap(box, hurtBox(def))) {
+    if (applyHit(m, atk, def, p, def.prev, p.x, p.y + p.h / 2, true, p.hitsDone) !== false) {
+      p.hitsDone++; p.lastHit = p.age;
+      if (p.hitsDone >= p.hits && !p.super) p.dead = true;
+    }
+  }
 }
 
 function pushApart(m) {

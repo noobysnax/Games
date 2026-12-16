@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createMatch, step, emptyInput, STAGE_W } from '../src/sim.js';
 import { createAI, aiInput } from '../src/ai.js';
-import { ROSTER } from '../src/roster.js';
+import { ROSTER, normalsFor } from '../src/roster.js';
 
 let passed = 0;
 function test(name, fn) {
@@ -160,6 +160,75 @@ test('idle player loses to every difficulty; mash bot loses to hard', () => {
   }
   console.log('     mash bot beat hard', mashWins, '/ 6');
   assert.ok(mashWins <= 1);
+});
+
+test('light chain continues on hit but stops on block (mashed strings are interruptible)', () => {
+  const count = block => {
+    const m = createMatch({}); toFight(m); close(m);
+    let starts = 0, last = null;
+    for (let i = 0; i < 40; i++) {
+      step(m, { p1: I({ light: i % 4 < 2 }), p2: I({ block }) });
+      const f = m.p[0];
+      if (f.state === 'attack' && f.move !== last) { starts++; }
+      last = f.state === 'attack' ? f.move : null;
+    }
+    return { starts, chain: m.p[0].stats.hits };
+  };
+  const onHit = count(false), onBlock = count(true);
+  assert.ok(onHit.chain >= 3, `hit chain ${onHit.chain}`);
+  assert.ok(onBlock.starts < onHit.starts, `block starts ${onBlock.starts} vs hit ${onHit.starts}`);
+});
+
+test('blocked heavy is punishable: defender recovers first', () => {
+  const m = createMatch({}); toFight(m); close(m);
+  run(m, 1, { heavy: true }, { block: true });
+  let defFree = -1, atkFree = -1;
+  let wasStun = false;
+  for (let i = 0; i < 80; i++) {
+    step(m, { p1: I(), p2: I({ block: true }) });
+    if (m.p[1].state === 'blockstun') wasStun = true;
+    if (defFree < 0 && wasStun && m.p[1].state !== 'blockstun') defFree = i;
+    if (atkFree < 0 && m.p[0].state === 'idle' && i > 3) atkFree = i;
+  }
+  assert.ok(defFree >= 0 && atkFree - defFree >= 8, `defender free at ${defFree}, attacker at ${atkFree}`);
+});
+
+test('throw tech: pressing H right after being grabbed breaks the throw', () => {
+  const m = createMatch({}); toFight(m); close(m);
+  run(m, 1, { heavy: true, right: true }, { block: true });
+  run(m, 6, {}, { block: true });
+  assert.equal(m.p[1].state, 'thrown');
+  run(m, 1, {}, { heavy: true });
+  run(m, 40);
+  assert.equal(m.p[1].hp, m.p[1].maxHp, 'teched throw deals no damage');
+});
+
+test('normals differ by archetype (at least 3 distinct profiles)', () => {
+  const sig = new Set(ROSTER.map(d => { const n = normalsFor(d); return ['L1', 'H', 'LH'].map(k => `${n[k].startup}/${n[k].recovery}/${n[k].box.w}`).join('|'); }));
+  assert.ok(sig.size >= 3, `profiles ${sig.size}`);
+  const hp = ROSTER.map(d => d.stats.hp), sp = ROSTER.map(d => d.stats.speed);
+  assert.ok(Math.max(...hp) - Math.min(...hp) >= 150 && Math.max(...sp) - Math.min(...sp) >= 0.25, 'stat spread');
+});
+
+test('mash bot loses to Normal AI and Normal blocks the jab pressure', () => {
+  let mashWins = 0, blocks = 0;
+  const mash = (m, n) => { const f = m.p[0], o = m.p[1]; const tw = o.x > f.x ? 'right' : 'left';
+    return I({ [tw]: Math.abs(o.x - f.x) > 100, light: n % 4 < 2, heavy: n % 9 === 0 }); };
+  for (let s = 1; s <= 16; s++) {
+    const m = createMatch({ p1: ROSTER[s % 8].id, p2: ROSTER[(s * 3 + 1) % 8].id, seed: s * 7919 });
+    const ai = createAI('normal'); let n = 0;
+    while (m.phase !== 'matchEnd' && n++ < 60 * 400) step(m, { p1: mash(m, n), p2: aiInput(m, 1, ai) });
+    if (m.winner === 0) mashWins++;
+    blocks += m.p[1].stats.blocks;
+  }
+  console.log('     mash beat normal', mashWins, '/ 16, normal blocks/match', (blocks / 16).toFixed(1));
+  assert.ok(mashWins <= 6, `mash won ${mashWins}/16`);
+  assert.ok(blocks / 16 >= 4, 'normal blocks under pressure');
+});
+
+test('arcade boss variant has more health and damage', () => {
+  const a = createMatch({ p1: 'kaito', p2: 'shuzen' }), b = createMatch({ p1: 'kaito', p2: 'shuzen', boss: true });
+  assert.ok(b.p[1].maxHp > a.p[1].maxHp && b.p[1].moves.H.dmg > a.p[1].moves.H.dmg && b.p[1].boss);
 });
 
 console.log(`\n${passed} passed`);

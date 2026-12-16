@@ -79,20 +79,25 @@ export const SFX = {
   special(fx) {
     switch (fx) {
       case 'orb': tone({ type: 'sawtooth', f0: 300, f1: 1200, dur: 0.35, vol: 0.12 }); noise({ dur: 0.4, vol: 0.18, freq: 800, f1: 3000, q: 3 }); break;
-      case 'blue': tone({ type: 'sine', f0: 900, f1: 120, dur: 0.6, vol: 0.25 }); tone({ type: 'sine', f0: 905, f1: 125, dur: 0.6, vol: 0.18 }); break;
-      case 'infinity': tone({ type: 'sine', f0: 1200, f1: 1400, dur: 0.5, vol: 0.12 }); tone({ type: 'sine', f0: 1800, f1: 2100, dur: 0.5, vol: 0.08 }); break;
-      case 'cursed': case 'blackflash': tone({ type: 'sawtooth', f0: 120, f1: 60, dur: 0.3, vol: 0.18 }); noise({ dur: 0.25, vol: 0.2, freq: 300, type: 'lowpass' }); break;
-      case 'lightning': case 'kirin': for (let i = 0; i < 6; i++) noise({ dur: 0.05, vol: 0.25, freq: 3000 + Math.random() * 3000, q: 4, at: i * 0.035 }); tone({ type: 'square', f0: 3000, f1: 1200, dur: 0.3, vol: 0.06 }); break;
+      case 'well': tone({ type: 'sine', f0: 900, f1: 120, dur: 0.6, vol: 0.25 }); tone({ type: 'sine', f0: 905, f1: 125, dur: 0.6, vol: 0.18 }); break;
+      case 'veil': tone({ type: 'sine', f0: 1200, f1: 1400, dur: 0.5, vol: 0.12 }); tone({ type: 'sine', f0: 1800, f1: 2100, dur: 0.5, vol: 0.08 }); break;
+      case 'cursed': case 'spark': tone({ type: 'sawtooth', f0: 120, f1: 60, dur: 0.3, vol: 0.18 }); noise({ dur: 0.25, vol: 0.2, freq: 300, type: 'lowpass' }); break;
+      case 'lightning': case 'dragon': for (let i = 0; i < 6; i++) noise({ dur: 0.05, vol: 0.25, freq: 3000 + Math.random() * 3000, q: 4, at: i * 0.035 }); tone({ type: 'square', f0: 3000, f1: 1200, dur: 0.3, vol: 0.06 }); break;
       case 'hound': tone({ type: 'sawtooth', f0: 140, f1: 90, dur: 0.35, vol: 0.18 }); noise({ dur: 0.3, vol: 0.12, freq: 400, q: 4 }); break;
       case 'feathers': noise({ dur: 0.35, vol: 0.2, freq: 1200, f1: 400 }); break;
-      case 'quake': case 'petals': tone({ type: 'sine', f0: 80, f1: 30, dur: 0.6, vol: 0.6 }); noise({ dur: 0.5, vol: 0.4, freq: 250, type: 'lowpass' }); break;
+      case 'quake': case 'petals': case 'tempest': tone({ type: 'sine', f0: 80, f1: 30, dur: 0.6, vol: 0.6 }); noise({ dur: 0.5, vol: 0.4, freq: 250, type: 'lowpass' }); break;
       case 'slash': noise({ dur: 0.12, vol: 0.35, freq: 5000, f1: 1500, q: 2 }); tone({ type: 'sawtooth', f0: 2400, f1: 600, dur: 0.12, vol: 0.06 }); break;
       case 'fire': noise({ dur: 0.7, vol: 0.35, freq: 600, f1: 200, type: 'lowpass' }); tone({ type: 'sawtooth', f0: 90, f1: 60, dur: 0.5, vol: 0.1 }); break;
-      case 'crows': case 'smoke': for (let i = 0; i < 4; i++) noise({ dur: 0.08, vol: 0.15, freq: 1400, q: 5, at: i * 0.06 }); break;
+      case 'crows': case 'smoke': case 'dream': for (let i = 0; i < 4; i++) noise({ dur: 0.08, vol: 0.15, freq: 1400, q: 5, at: i * 0.06 }); break;
       default: tone({ type: 'triangle', f0: 400, f1: 900, dur: 0.3, vol: 0.15 });
     }
   },
-  superStart() {
+  superStart(id) {
+    // per-fighter stinger: a short motif in the fighter's own timbre on top of the shared riser
+    const ST = { kaito: ['square', [523, 659, 784]], sora: ['sine', [1568, 1175, 2093]], ryo: ['sawtooth', [98, 92, 82]],
+      raiken: ['square', [1760, 2637, 3520]], tobari: ['triangle', [147, 175, 131]], haru: ['triangle', [659, 880, 1047]],
+      shuzen: ['sawtooth', [73, 69, 55]], karasu: ['sine', [440, 415, 330]] }[id];
+    if (ST) ST[1].forEach((f, i) => tone({ type: ST[0], f0: f, f1: f * 1.01, dur: 0.16, vol: ST[0] === 'sine' ? 0.16 : 0.08, at: 0.08 + i * 0.11 }));
     tone({ type: 'sawtooth', f0: 110, f1: 880, dur: 0.7, vol: 0.18 });
     tone({ type: 'square', f0: 220, f1: 1760, dur: 0.7, vol: 0.06 });
     noise({ dur: 0.8, vol: 0.25, freq: 400, f1: 5000, q: 1 });
@@ -129,8 +134,9 @@ export function onEvent(e) {
     case 'land': if (e.heavy) play('land', true); break;
     case 'dash': play('dash'); break;
     case 'special': play('special', e.fx); break;
-    case 'projectile': if (e.kind === 'kirin') play('special', 'kirin'); break;
-    case 'super': play('superStart'); break;
+    case 'projectile': if (e.kind === 'dragon') play('special', 'dragon'); break;
+    case 'super': play('superStart', e.id); break;
+    case 'punish': play('counter'); break;
     case 'ko': play('ko'); break;
     case 'throw': play('throw'); break;
     case 'counter': play('counter'); break;

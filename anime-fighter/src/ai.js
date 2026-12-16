@@ -2,15 +2,19 @@
 // as it was `react` frames ago, so it cannot react on frame 1.
 import { emptyInput, STAGE_W } from './sim.js';
 
+// guard: keep blocking after being hit/blocking while the attacker is close. reversal: interrupt a pressure string
+// (jab / invulnerable special) once the attacker keeps pressing. preBlock: block in advance when the
+// opponent is in jab range and has been attacking a lot (covers the reaction window being longer than a jab).
+// tech: chance to break a throw by pressing H in time.
 export const LEVELS = {
-  easy:   { react: 26, block: 0.22, aggr: 0.35, combo: 0.25, special: 0.12, superUse: 0.35, antiAir: 0.18, throwP: 0.08, punish: 0.25, idle: 0.35 },
-  normal: { react: 16, block: 0.5,  aggr: 0.55, combo: 0.6,  special: 0.25, superUse: 0.7,  antiAir: 0.45, throwP: 0.25, punish: 0.6,  idle: 0.12 },
-  hard:   { react: 10, block: 0.78, aggr: 0.7,  combo: 0.9,  special: 0.35, superUse: 0.95, antiAir: 0.75, throwP: 0.45, punish: 0.9,  idle: 0.03 },
-  boss:   { react: 8,  block: 0.85, aggr: 0.8,  combo: 1.0,  special: 0.4,  superUse: 1.0,  antiAir: 0.85, throwP: 0.5,  punish: 0.95, idle: 0.0 },
+  easy:   { react: 26, block: 0.22, aggr: 0.35, combo: 0.25, special: 0.12, superUse: 0.35, antiAir: 0.18, throwP: 0.08, punish: 0.25, idle: 0.35, guard: 0.2,  reversal: 0.1,  preBlock: 0.1, tech: 0.1 },
+  normal: { react: 16, block: 0.5,  aggr: 0.55, combo: 0.5,  special: 0.25, superUse: 0.7,  antiAir: 0.45, throwP: 0.25, punish: 0.6,  idle: 0.12, guard: 0.75, reversal: 0.5,  preBlock: 0.6, tech: 0.4 },
+  hard:   { react: 10, block: 0.78, aggr: 0.7,  combo: 0.9,  special: 0.35, superUse: 0.95, antiAir: 0.75, throwP: 0.45, punish: 0.9,  idle: 0.03, guard: 0.75, reversal: 0.7,  preBlock: 0.6, tech: 0.7 },
+  boss:   { react: 8,  block: 0.85, aggr: 0.8,  combo: 1.0,  special: 0.4,  superUse: 1.0,  antiAir: 0.85, throwP: 0.5,  punish: 0.95, idle: 0.0,  guard: 0.8,  reversal: 0.8,  preBlock: 0.7, tech: 0.8 },
 };
 
 export function createAI(level = 'normal') {
-  return { level, cfg: LEVELS[level] || LEVELS.normal, plan: [], hist: [], think: 0, pressure: [], lastState: 'idle' };
+  return { level, cfg: LEVELS[level] || LEVELS.normal, plan: [], hist: [], think: 0, pressure: [], contacts: [], projTimes: [], lastState: 'idle' };
 }
 
 function snap(f) {
@@ -39,37 +43,70 @@ export function aiInput(m, side, ai) {
 
   if (m.phase !== 'fight') { ai.plan = []; return emptyInput(); }
 
+  const push = (inp, frames) => ai.plan.push({ inp, frames });
+  const press = (btn, extra = {}, gap = 3) => { push({ ...extra, [btn]: true }, 2); push({ ...extra }, gap); };
+  const holdBlock = n => push({ block: true, [away]: true }, n);
+  const runPlan = () => { const st = ai.plan[0]; st.frames--; if (st.frames <= 0) ai.plan.shift(); return { ...emptyInput(), ...st.inp }; };
+
+  // Track pressure (how often the opponent starts attacks, as seen after the reaction delay)
+  if (o.state === 'attack' && o.mf === 1) ai.pressure.push(m.frame);
+  while (ai.pressure.length && m.frame - ai.pressure[0] > 120) ai.pressure.shift();
+
+  // Track the opponent's projectile spam
+  for (const p of m.projectiles) if (p.owner !== side && p.age === 1) ai.projTimes.push(m.frame);
+  while (ai.projTimes.length && m.frame - ai.projTimes[0] > 180) ai.projTimes.shift();
+  const zoned = ai.projTimes.length >= 2;
+
+  // Own-state transitions (no reaction delay: a player always knows when they got hit)
+  const stun = st => st === 'hitstun' || st === 'blockstun';
+  const prev = ai.lastState;
+  ai.lastState = f.state;
+  if (stun(f.state) && prev !== f.state) { ai.contacts.push(m.frame); ai.plan = []; }
+  while (ai.contacts.length && m.frame - ai.contacts[0] > 90) ai.contacts.shift();
+  if (f.state === 'blockstun') return { ...emptyInput(), block: true, [away]: true };
+  if (f.state === 'hitstun') return emptyInput();
+  // Grabbed: try to tech the throw (needs a fresh H press inside the tech window)
+  if (f.state === 'thrown') {
+    if (prev !== 'thrown') ai.techTry = r() < c.tech ? 2 + Math.floor(r() * 6) : -1;
+    if (ai.techTry > 0 && --ai.techTry === 0) return { ...emptyInput(), heavy: true };
+    return emptyInput();
+  }
+  // Leaving hitstun/blockstun with the attacker still close: guard up, or break the string.
+  if (stun(prev) && ['idle', 'walk', 'crouch'].includes(f.state) && dist < 170 && opp.state !== 'down' && opp.state !== 'ko') {
+    ai.plan = [];
+    const pressured = ai.contacts.length >= 2;
+    const oRec = opp.state === 'attack' && opp.move && opp.mf >= opp.move.startup + opp.move.active;
+    if (prev === 'blockstun' && oRec && r() < c.punish) {
+      comboString(ai, f, c, r, toward); // blocked something unsafe: punish it
+    } else if (pressured && r() < c.reversal) {
+      const s2 = f.moves.S2;
+      const rr = r();
+      if (s2 && s2.invuln && f.cd <= 0 && rr < 0.3) press('special', { down: true }, 14); // invulnerable reversal
+      else if (rr < 0.75) press('light', {}, 6); // fastest normal beats the next mashed jab
+      else holdBlock(12);
+    } else if (r() < c.guard) {
+      holdBlock(10 + Math.floor(r() * 12));
+    }
+    if (ai.plan.length) return runPlan();
+  }
+
   // A movement-only plan is dropped the moment we see an attack coming
-  const threat = (o.state === 'attack' && o.move && o.mf < o.move.startup + o.move.active && dist < moveReach(o.move) + 60);
+  const projSeen = m.projectiles.find(p => p.owner !== side && !p.dead && p.age >= c.react * 0.5 &&
+    Math.abs(p.x - f.x) < 420 && (p.vx === 0 || Math.sign(f.x - p.x) === Math.sign(p.vx)));
+  const threat = projSeen || (o.state === 'attack' && o.move && o.mf < o.move.startup + o.move.active && dist < moveReach(o.move) + 60);
   if (ai.plan.length && threat && f.state !== 'attack') {
     const st = ai.plan[0].inp;
     if (!st.light && !st.heavy && !st.special && !st.super && !st.block) ai.plan = [];
   }
   // Keep executing the current plan
-  if (ai.plan.length) {
-    const st = ai.plan[0];
-    st.frames--;
-    if (st.frames <= 0) ai.plan.shift();
-    return { ...emptyInput(), ...st.inp };
-  }
-  const busy = !['idle', 'walk', 'crouch', 'land', 'jump', 'blockstun'].includes(f.state);
+  if (ai.plan.length) return runPlan();
+  const busy = !['idle', 'walk', 'crouch', 'land', 'jump'].includes(f.state);
   if (busy) return emptyInput();
-
-  const push = (inp, frames) => ai.plan.push({ inp, frames });
-  const press = (btn, extra = {}, gap = 3) => { push({ ...extra, [btn]: true }, 2); push({ ...extra }, gap); };
-  const holdBlock = n => push({ block: true, [away]: true }, n);
 
   // 1) Defend against attacks we have "seen"
   const oAttacking = o.state === 'attack' && o.move && o.mf < o.move.startup + o.move.active;
-  const myProjRisk = m.projectiles.find(p => p.owner !== side && !p.dead &&
-    Math.abs(p.x - f.x) < 380 && Math.sign(f.x - p.x) === Math.sign(p.vx || towardDir * -1));
-  // Track pressure (how often the opponent starts attacks) for reversal decisions
-  const wasBlocking = ai.lastState === 'blockstun';
-  ai.lastState = f.state;
-  if (o.state === 'attack' && o.mf === 1) ai.pressure.push(m.frame);
-  while (ai.pressure.length && m.frame - ai.pressure[0] > 120) ai.pressure.shift();
-  if (f.state === 'blockstun') { ai.plan = []; return { ...emptyInput(), block: true, [away]: true }; }
-  if (wasBlocking && dist < 160 && r() < c.punish * (ai.pressure.length >= 3 ? 1 : 0.4)) {
+  const myProjRisk = projSeen;
+  if (prev === 'blockstun' && dist < 160 && r() < c.punish * (ai.pressure.length >= 3 ? 1 : 0.4)) {
     const s2 = f.moves.S2;
     const reversal = s2 && (s2.invuln || s2.kind === 'counter') && f.cd <= 0;
     if (reversal && r() < 0.6) press('special', { down: true }, 14);
@@ -79,15 +116,35 @@ export function aiInput(m, side, ai) {
     return { ...emptyInput(), ...ai.plan[0].inp };
   }
   const blockP = Math.min(0.95, c.block + (ai.pressure.length >= 3 ? 0.15 : 0));
-  if (oAttacking && (dist < moveReach(o.move) || o.move.super)) {
-    if (r() < blockP) { holdBlock(Math.max(8, o.move.startup + o.move.active - o.mf + 8)); return { ...emptyInput(), block: true }; }
-    if (r() < c.antiAir * 0.25 && !o.move.super) { push({}, 1); return { ...emptyInput(), dash: -towardDir }; }
+  if (dist < 135 && ai.pressure.length >= 2 && f.y <= 0 && r() < c.preBlock * 0.5) {
+    holdBlock(8 + Math.floor(r() * 10));
+    return { ...emptyInput(), block: true, [away]: true };
+  }
+  // Specials announce themselves (aura flash + name callout on frame 1), so they are read faster than normals.
+  const oq = ai.hist[Math.max(0, ai.hist.length - 1 - Math.round(c.react * 0.6))];
+  if (oq.state === 'attack' && oq.move && oq.move.special && !oq.move.super && oq.mf < oq.move.startup &&
+      opp.state === 'attack' && dist < moveReach(oq.move) + 60 && r() < blockP) {
+    holdBlock(Math.max(8, oq.move.startup + oq.move.active - oq.mf - Math.round(c.react * 0.6) + 10));
+    return { ...emptyInput(), block: true, [away]: true };
+  }
+  // The AI sees the opponent `react` frames late, but knows frame data, so it estimates where the move is now.
+  if (o.state === 'attack' && o.move && opp.state === 'attack') {
+    const mv = o.move, now = o.mf + c.react, act = mv.startup + mv.active;
+    const total = act + mv.recovery;
+    if (now < act + 3 && (dist < moveReach(mv) || mv.super)) {
+      if (r() < blockP) { holdBlock(Math.max(6, act - now + 6)); return { ...emptyInput(), block: true, [away]: true }; }
+    } else if (now >= act && total - now >= 6 && dist < 260 && !mv.air && r() < c.punish) {
+      if (punishString(ai, f, c, r, toward, dist)) return runPlan(); // whiff/recovery punish
+    }
   }
   if (myProjRisk) {
     const rr = r();
-    if (rr < c.block) { holdBlock(16); return { ...emptyInput(), block: true }; }
-    if (rr < c.block + 0.2) { push({ up: true, [toward]: true }, 4); return { ...emptyInput(), up: true, [toward]: true }; }
+    const guardP = Math.max(c.block, c.preBlock + 0.15);
+    if (rr < guardP) { holdBlock(16); return { ...emptyInput(), block: true }; }
+    if (rr < guardP + 0.25) { push({ up: true, [toward]: true }, 4); return { ...emptyInput(), up: true, [toward]: true }; }
   }
+  // Don't dash into a stream of attacks or a live projectile
+  const noDash = ai.pressure.length >= 2 || m.projectiles.some(p => p.owner !== side && !p.dead);
 
   // 2) Anti-air
   if (o.y > 30 && o.vy !== undefined && dist < 260 && Math.sign(o.x - f.x) !== 0) {
@@ -126,19 +183,32 @@ export function aiInput(m, side, ai) {
     else if (rr < 0.15 + (1 - c.aggr) * 0.25) { push({ [away]: true }, 10 + Math.floor(r() * 12)); }
     else if (rr < 0.25 + (1 - c.aggr) * 0.3) { holdBlock(10 + Math.floor(r() * 10)); }
     else comboString(ai, f, c, r, toward);
+  } else if (zoned && dist > 170 && dist < 520 && r() < c.preBlock + 0.25) {
+    // Being zoned: block while a projectile is out, otherwise walk in between shots
+    if (m.projectiles.some(p => p.owner !== side && !p.dead)) holdBlock(12 + Math.floor(r() * 8));
+    else if (r() < 0.5) push({ [toward]: true }, 10 + Math.floor(r() * 8)); // walk in; the plan drops when a projectile is seen
+    else { push({ up: true, [toward]: true }, 3); push({ [toward]: true }, 12); push({ heavy: true, [toward]: true }, 2); push({}, 8); }
+  } else if (dist < 240 && ai.pressure.length >= 2 && r() < c.preBlock + 0.2) {
+    // The opponent keeps swinging: don't run into it. Guard, or poke the space it walks into.
+    const rr = r();
+    const hReach = f.moves.H.box.x + f.moves.H.box.w + (f.moves.H.lunge || 0) * f.moves.H.active;
+    if (rr < c.preBlock) holdBlock(10 + Math.floor(r() * 12));
+    else if (dist < hReach + 25 && rr < c.preBlock + 0.25) press('heavy', {}, 12);
+    else if (hasProj && f.cd <= 0) press('special', {}, 16);
+    else push({ [away]: true }, 8 + Math.floor(r() * 8));
   } else if (dist < 360) {
     const rr = r();
     if (hasProj && rr < c.special) press('special', {}, 16);
     else if (rr < c.special * 0.5 + 0.08 && f.moves.S.kind !== 'projectile' && f.cd <= 0 && dist < 260) press('special', {}, 16);
-    else if (rr < 0.12 + (1 - c.block) * 0.2) { push({ up: true, [toward]: true }, 3); push({ [toward]: true }, 14); push({ heavy: true, [toward]: true }, 2); push({}, 10); }
-    else if (rr < 0.5) { push({ dash: towardDir }, 1); push({}, 10); }
+    else if (rr < 0.12 + (1 - c.block) * 0.2 && !noDash) { push({ up: true, [toward]: true }, 3); push({ [toward]: true }, 14); push({ heavy: true, [toward]: true }, 2); push({}, 10); }
+    else if (rr < 0.5 && !noDash) { push({ dash: towardDir }, 1); push({}, 10); }
     else if (rr < 0.5 + c.aggr * 0.45) push({ [toward]: true }, 10 + Math.floor(r() * 16));
     else if (rr < 0.92) { push({ [away]: true }, 8 + Math.floor(r() * 10)); }
     else push({ down: true }, 12);
   } else {
     const rr = r();
     if (hasProj && rr < c.special * 1.6) press('special', {}, 18);
-    else if (rr < 0.3) { push({ dash: towardDir }, 1); push({ [toward]: true }, 10); }
+    else if (rr < 0.3 && !noDash) { push({ dash: towardDir }, 1); push({ [toward]: true }, 10); }
     else push({ [toward]: true }, 16 + Math.floor(r() * 20));
   }
   // Avoid hugging the corner forever
@@ -158,4 +228,15 @@ function comboString(ai, f, c, r, toward) {
   else if (rr < c.combo * 0.8) press('heavy', r() < 0.35 ? { down: true } : {}, 14);
   else push({}, 6);
   if (f.meter >= 100 && r() < c.superUse * 0.6) press('super', {}, 10);
+}
+
+// Punish with whatever reaches: jab chain up close, else a lunging special or the heavy.
+function punishString(ai, f, c, r, toward, dist) {
+  const reach = mv => mv.box ? mv.box.x + mv.box.w + 34 + (mv.lunge || 0) * mv.active * 0.8 : 0;
+  const push = (inp, frames) => ai.plan.push({ inp, frames });
+  if (dist <= reach(f.moves.L1) + 10) { comboString(ai, f, c, r, toward); return true; }
+  const S = f.moves.S;
+  if (f.cd <= 0 && (S.kind === 'rush' || S.kind === 'teleport') && dist <= reach(S) + 10) { push({ special: true }, 2); push({}, 16); return true; }
+  if (dist <= reach(f.moves.H) + 10) { push({ heavy: true }, 2); push({}, 14); return true; }
+  return false;
 }
