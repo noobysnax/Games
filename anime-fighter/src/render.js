@@ -7,10 +7,12 @@ const MAX_PARTICLES = 420;
 const VIEW_H = 470;        // world units visible vertically
 const FLOOR_MARGIN = 92;   // world units below floor (room for thumbs in landscape)
 
+export const SCALE_MIN = 1, SCALE_MAX = 2;
+
 export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d', { alpha: false });
   const R = {
-    canvas, ctx, dpr: 1, w: 0, h: 0, rect: { x: 0, y: 0, w: 0, h: 0 },
+    canvas, ctx, dpr: 1, scale: 0, cap: 2, w: 0, h: 0, rect: { x: 0, y: 0, w: 0, h: 0 },
     cam: { x: STAGE_W / 2, zoom: 1 }, particles: [], flash: 0, flashColor: '#fff', texts: [],
     time: 0, comboShow: [null, null], off: document.createElement('canvas'),
   };
@@ -18,23 +20,49 @@ export function createRenderer(canvas) {
   return R;
 }
 
+// The backing store uses its own render scale (adaptive, see main.js), capped by the device pixel ratio and 2.
 export function resize(R, cssW, cssH, gameRect) {
-  R.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  R.cap = Math.max(SCALE_MIN, Math.min(window.devicePixelRatio || 1, SCALE_MAX));
+  if (!R.scale) R.scale = R.cap;
   R.w = cssW; R.h = cssH;
-  R.canvas.width = Math.round(cssW * R.dpr); R.canvas.height = Math.round(cssH * R.dpr);
   R.canvas.style.width = cssW + 'px'; R.canvas.style.height = cssH + 'px';
   R.rect = gameRect;
+  setRenderScale(R, R.scale, true);
 }
 
-function computeView(R, m) {
+export function setRenderScale(R, scale, force = false) {
+  const sc = Math.max(Math.min(SCALE_MIN, R.cap), Math.min(R.cap, scale));
+  if (!force && sc === R.scale) return false;
+  R.scale = sc; R.dpr = sc;
+  R.canvas.width = Math.round(R.w * sc); R.canvas.height = Math.round(R.h * sc);
+  return true;
+}
+
+export function hudMetrics(rect, opts = {}) {
+  const pad = Math.max(10, opts.safeTop || 0);
+  const barH = Math.max(14, Math.min(22, rect.h * 0.045));
+  const fs = Math.max(12, Math.min(18, rect.w / 48));
+  const top = rect.y + pad + 4;
+  const mH = Math.max(8, barH * 0.55);
+  return { pad, barH, fs, top, mH, barsBottom: top + barH + fs * 1.4, bottom: top + barH + fs * 1.9 + Math.max(mH, 16) + 4 };
+}
+
+function computeView(R, m, opts = {}) {
   const rect = R.rect;
   const [a, b] = m.p;
   const sep = Math.abs(a.x - b.x);
   const baseS = rect.h / VIEW_H;
+  const padR = opts.padRight || 0; // CSS px on the right kept clear of fighters (landscape touch buttons)
   let s = baseS;
   const need = sep + (rect.w > rect.h * 1.4 ? 640 : 380); // landscape: keep fighters clear of the thumb buttons
   if (need * s > rect.w) s = rect.w / need;
-  s = Math.max(s, rect.w / (STAGE_W - 0)); // never show beyond the stage
+  // zoom out a little while someone is high in the air, so heads stay below the health bars
+  const hud = hudMetrics(rect, opts);
+  const topNeed = Math.max(a.y, b.y) + 175;
+  const sAir = (rect.y + rect.h - hud.barsBottom) / (topNeed + FLOOR_MARGIN);
+  if (sAir < s) s = sAir;
+  const sMin = rect.w / STAGE_W;
+  s = Math.max(s, sMin); // never zoom out past the stage width
   // smooth zoom
   R.cam.zoom += (s - R.cam.zoom) * 0.12;
   if (!isFinite(R.cam.zoom) || R.cam.zoom <= 0) R.cam.zoom = s;
@@ -42,10 +70,14 @@ function computeView(R, m) {
   const visW = rect.w / s;
   let cx = (a.x + b.x) / 2;
   R.cam.x += (cx - R.cam.x) * 0.15;
-  R.cam.x = Math.max(visW / 2, Math.min(STAGE_W - visW / 2, R.cam.x));
+  // the view may run past the right stage edge by padR, so a cornered fighter is never under the buttons
+  // keep the right-most fighter (and a body lying on the floor) clear of the thumb buttons
+  const right = Math.max(a.x, b.x) + 110 + padR / s;
+  if (padR && R.cam.x + visW / 2 < right) R.cam.x += (right - visW / 2 - R.cam.x) * 0.3;
+  R.cam.x = Math.max(visW / 2, Math.min(STAGE_W - visW / 2 + (padR ? padR / s + 120 : 0), R.cam.x));
   const x0 = R.cam.x - visW / 2;
-  const groundY = rect.y + rect.h - FLOOR_MARGIN * s * (rect.h / (VIEW_H * baseS));
-  return { rect, s, x0, groundY, visW };
+  const groundY = rect.y + rect.h - FLOOR_MARGIN * s;
+  return { rect, s, x0, groundY, visW, baseS, baseGroundY: rect.y + rect.h - FLOOR_MARGIN * baseS, sMin, x0Max: STAGE_W + (padR ? padR / sMin + 120 : 0), hud };
 }
 
 const toScreen = (v, x, y) => [v.rect.x + (x - v.x0) * v.s, v.groundY - y * v.s];
@@ -68,14 +100,14 @@ export function onEvent(R, e, m) {
       }
       addP(R, { type: 'ring', x: e.x, y: e.y, life: 12 + e.power * 3, size: 20 + e.power * 22, color: e.power >= 2 ? '#ffb347' : '#ffffff' });
       addP(R, { type: 'star', x: e.x, y: e.y, life: 8, size: 26 + e.power * 16, color: '#fff', rot: r() * 3 });
-      if (e.fx === 'blackflash') {
+      if (e.fx === 'spark') {
         R.flash = 10; R.flashColor = '#000';
         for (let i = 0; i < 18; i++) addP(R, { type: 'bolt', x: e.x, y: e.y, a: r() * Math.PI * 2, len: 80 + r() * 140, life: 18, color: i % 2 ? '#ff1030' : '#111' });
-        addText(R, 'BLACK FLASH', e.x, e.y + 80, '#ff2040', 40);
+        addText(R, 'CRIMSON SPARK!', e.x, e.y + 80, '#ff2040', 40);
       }
       if (e.power >= 2) R.flash = Math.max(R.flash, 3);
-      if (e.fx === 'lightning' || e.fx === 'kirin') for (let i = 0; i < 4; i++) addP(R, { type: 'bolt', x: e.x, y: e.y, a: r() * Math.PI * 2, len: 50 + r() * 60, life: 10, color: '#bfe8ff' });
-      if (e.fx === 'petals' || e.fx === 'quake') for (let i = 0; i < 8; i++) addP(R, { type: 'petal', x: e.x, y: e.y, vx: (r() - 0.5) * 8, vy: r() * 8, life: 40, color: '#ffb0d0', rot: r() * 6 });
+      if (e.fx === 'lightning' || e.fx === 'dragon') for (let i = 0; i < 4; i++) addP(R, { type: 'bolt', x: e.x, y: e.y, a: r() * Math.PI * 2, len: 50 + r() * 60, life: 10, color: '#bfe8ff' });
+      if (e.fx === 'petals' || e.fx === 'quake' || e.fx === 'tempest') for (let i = 0; i < 8; i++) addP(R, { type: 'petal', x: e.x, y: e.y, vx: (r() - 0.5) * 8, vy: r() * 8, life: 40, color: '#ffb0d0', rot: r() * 6 });
       break;
     }
     case 'block':
@@ -95,7 +127,7 @@ export function onEvent(R, e, m) {
     case 'special': {
       const f = m.p[e.side];
       AURAS[e.side] = 20;
-      addText(R, e.name, f.x, 240, f.def.look.aura, 22);
+      addText(R, e.name, f.x, 225, f.def.look.aura, 22, true);
       if (e.fx === 'crows') for (let i = 0; i < 10; i++) addP(R, { type: 'crow', x: f.x, y: 100 + r() * 60, vx: (r() - 0.5) * 10, vy: 2 + r() * 5, life: 40, size: 10 });
       break;
     }
@@ -108,7 +140,14 @@ export function onEvent(R, e, m) {
       R.flash = 4; R.flashColor = '#bff';
       break;
     case 'throw':
-      addText(R, 'THROW', e.x, 230, '#ffd84a', 24);
+      addText(R, 'THROW', e.x, 225, '#ffd84a', 24, true);
+      break;
+    case 'tech':
+      addText(R, 'TECH!', e.x, 225, '#9fffb0', 26, true);
+      for (let i = 0; i < 10; i++) { const a = r() * 6.28; addP(R, { type: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * 7, vy: Math.sin(a) * 7, life: 12, color: '#bfffd0', size: 3 }); }
+      break;
+    case 'punish':
+      addText(R, 'PUNISH!', e.x, e.y + 70, '#ffb347', 26, true);
       break;
     case 'clash':
       for (let i = 0; i < 16; i++) { const a = r() * 6.28; addP(R, { type: 'spark', x: e.x, y: e.y, vx: Math.cos(a) * 9, vy: Math.sin(a) * 9, life: 16, color: '#fff', size: 3 }); }
@@ -119,8 +158,9 @@ export function onEvent(R, e, m) {
   }
 }
 
-function addText(R, text, x, y, color, size) {
-  R.texts.push({ text, x, y, color, size, age: 0, life: 60 });
+// clampHud: keep this callout below the HUD (special names, throw/tech/punish labels)
+function addText(R, text, x, y, color, size, clampHud = false) {
+  R.texts.push({ text, x, y, color, size, age: 0, life: 60, clampHud });
   if (R.texts.length > 8) R.texts.shift();
 }
 
@@ -222,7 +262,7 @@ function drawProjectile(R, v, p, t) {
   const k = Math.min(1, (p.life - p.age) / 10);
   ctx.save(); ctx.globalAlpha = k;
   switch (p.kind) {
-    case 'blue': {
+    case 'well': {
       const g = ctx.createRadialGradient(x, cy, 2, x, cy, w * 0.9);
       g.addColorStop(0, '#ffffff'); g.addColorStop(0.25, '#5fb0ff'); g.addColorStop(0.6, 'rgba(30,60,200,0.7)'); g.addColorStop(1, 'rgba(20,20,120,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, cy, w * 0.9, 0, Math.PI * 2); ctx.fill();
@@ -256,7 +296,7 @@ function drawProjectile(R, v, p, t) {
       ctx.lineWidth = 2 * s; ctx.beginPath(); ctx.arc(-w * 0.6, 0, h * 0.45, -1.0, 1.0); ctx.stroke();
       break;
     }
-    case 'kirin': {
+    case 'dragon': {
       if (p.age < p.delay) {
         ctx.fillStyle = `rgba(160,220,255,${0.2 + 0.3 * Math.sin(t * 0.8)})`;
         ctx.fillRect(x - w / 2, v.rect.y, w, yb - v.rect.y);
@@ -291,7 +331,7 @@ function drawMoveFx(R, v, f, t) {
     g.addColorStop(0, hexA(f.def.look.aura, 0.0)); g.addColorStop(0.6, hexA(f.def.look.aura, 0.28)); g.addColorStop(1, hexA(f.def.look.aura, 0));
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(fx, fy - 85 * s, 90 * s, 130 * s, 0, 0, Math.PI * 2); ctx.fill();
   }
-  if (!active && !(mv.fx === 'purple' && f.mf > mv.startup - 18)) return;
+  if (!active && !(mv.fx === 'voidlance' && f.mf > mv.startup - 18)) return;
   switch (mv.fx) {
     case 'orb': { const hx = fx + f.facing * 70 * s, hy = fy - 100 * s;
       const g = ctx.createRadialGradient(hx, hy, 2, hx, hy, 36 * s); g.addColorStop(0, '#fff'); g.addColorStop(0.4, '#7fd0ff'); g.addColorStop(1, 'rgba(60,140,255,0)');
@@ -304,7 +344,7 @@ function drawMoveFx(R, v, f, t) {
         drawFighter(ctx, { ...f, state: 'attack', anim: f.anim + i * 10, mf: mv.startup + ((f.mf + i * 2) % 6) }, fx + off * s * f.facing, fy - (i % 2) * 30 * s, s, { alpha: 0.55 });
       }
       break; }
-    case 'purple': {
+    case 'voidlance': {
       const len = 1500 * s, y = fy - 115 * s, x0 = fx + f.facing * 40 * s;
       const grow = Math.min(1, (f.mf - mv.startup + 18) / 22);
       const hgt = 170 * s * (active ? 1 : grow * 0.4);
@@ -323,17 +363,60 @@ function drawMoveFx(R, v, f, t) {
         ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
       }
       ctx.restore(); break; }
-    case 'shadowgarden': {
-      ctx.fillStyle = 'rgba(5,5,15,0.85)';
-      ctx.beginPath(); ctx.moveTo(v.rect.x, v.groundY);
-      for (let x = 0; x <= v.rect.w; x += 20 * s) ctx.lineTo(v.rect.x + x, v.groundY - (30 + Math.sin(x * 0.05 + t * 0.3) * 18 + Math.sin(x * 0.13 - t * 0.2) * 12) * s);
-      ctx.lineTo(v.rect.x + v.rect.w, v.groundY); ctx.fill();
-      ctx.fillStyle = '#fff';
-      for (let i = 0; i < 6; i++) { const x = v.rect.x + ((i * 173 + t * 3) % v.rect.w); ctx.fillRect(x, v.groundY - 40 * s, 4 * s, 3 * s); }
+    case 'abyss': { // Ink Abyss: the floor floods with violet-rimmed ink and tendrils lash up across the screen
+      const rc = v.rect, k = Math.min(1, (f.mf - mv.startup + 2) / 6);
+      ctx.save();
+      ctx.fillStyle = `rgba(40,10,90,${0.55 * k})`; ctx.fillRect(rc.x, rc.y, rc.w, rc.h);
+      const lvl = (50 + 40 * k) * s;
+      ctx.beginPath(); ctx.moveTo(rc.x, rc.y + rc.h);
+      for (let x = 0; x <= rc.w + 20; x += 18 * s) ctx.lineTo(rc.x + x, v.groundY - lvl - (Math.sin(x * 0.04 + t * 0.3) * 14 + Math.sin(x * 0.11 - t * 0.2) * 9) * s);
+      ctx.lineTo(rc.x + rc.w, rc.y + rc.h); ctx.closePath();
+      ctx.fillStyle = '#07040f'; ctx.fill();
+      ctx.strokeStyle = '#b48cff'; ctx.lineWidth = 3 * s; ctx.stroke();
+      // tendrils
+      for (let i = 0; i < 12; i++) {
+        const bx = rc.x + ((i * 157 + 40) % rc.w), hgt = (v.groundY - rc.y) * (0.5 + ((i * 53) % 40) / 100) * k;
+        const sway = Math.sin(t * 0.25 + i) * 30 * s;
+        ctx.beginPath(); ctx.moveTo(bx - 12 * s, v.groundY - lvl + 10 * s);
+        ctx.quadraticCurveTo(bx + sway, v.groundY - lvl - hgt * 0.6, bx + sway * 1.6, v.groundY - lvl - hgt);
+        ctx.quadraticCurveTo(bx + sway + 6 * s, v.groundY - lvl - hgt * 0.5, bx + 12 * s, v.groundY - lvl + 10 * s);
+        ctx.fillStyle = '#07040f'; ctx.fill(); ctx.strokeStyle = '#9d6bff'; ctx.lineWidth = 2.5 * s; ctx.stroke();
+      }
+      // glowing eyes in the ink
+      ctx.fillStyle = '#e8d8ff';
+      for (let i = 0; i < 7; i++) { const ex = rc.x + ((i * 211 + t * 2) % rc.w); ctx.fillRect(ex, v.groundY - lvl * 0.5, 6 * s, 3 * s); ctx.fillRect(ex + 10 * s, v.groundY - lvl * 0.5, 6 * s, 3 * s); }
+      ctx.restore();
       break; }
-    case 'cursed': case 'blackflash': {
+    case 'dream': { // Scarlet Dream: the world turns red under a giant moon, crows swarm
+      const rc = v.rect, k = Math.min(1, (f.mf - mv.startup + 3) / 5);
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = `rgba(255,30,40,${0.95 * k})`; ctx.fillRect(rc.x, rc.y, rc.w, rc.h);
+      ctx.globalCompositeOperation = 'source-over';
+      const mx = rc.x + rc.w * 0.5, my = rc.y + rc.h * 0.36, mr = Math.min(rc.w, rc.h) * 0.36 * k;
+      ctx.fillStyle = 'rgba(255,30,40,0.95)'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#1a0004'; ctx.lineWidth = 3 * s;
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(mx, my, mr * (0.35 + i * 0.22), 0, Math.PI * 2); ctx.stroke(); }
+      for (let i = 0; i < 16; i++) drawCrow(ctx, rc.x + ((i * 97 + t * (4 + i % 3)) % (rc.w + 60)) - 30, my + Math.sin(t * 0.1 + i) * rc.h * 0.3, (9 + i % 4) * s, t + i * 3, 0.95);
+      ctx.restore();
+      break; }
+    case 'tempest': { // Blossom Tempest: pink wash and a petal storm across the whole screen
+      const rc = v.rect;
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,150,200,0.22)'; ctx.fillRect(rc.x, rc.y, rc.w, rc.h);
+      for (let i = 0; i < 70; i++) {
+        const px = rc.x + ((i * 61 + t * (9 + (i % 5) * 2)) % (rc.w + 40)) - 20;
+        const py = rc.y + ((i * 37 + Math.sin(t * 0.07 + i) * 40 + t * (1 + i % 3)) % rc.h);
+        ctx.fillStyle = i % 3 ? '#ffb0d0' : '#fff0f6';
+        ctx.beginPath(); ctx.ellipse(px, py, 7 * s, 3.5 * s, t * 0.15 + i, 0, Math.PI * 2); ctx.fill();
+      }
+      const hx = fx + f.facing * 50 * s;
+      ctx.fillStyle = 'rgba(255,170,200,0.5)'; ctx.beginPath(); ctx.ellipse(hx, fy, 160 * s, 20 * s, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      break; }
+    case 'cursed': case 'spark': {
       const hx = fx + f.facing * 70 * s, hy = fy - 100 * s;
-      ctx.strokeStyle = mv.fx === 'blackflash' ? '#ff1030' : '#ff4d6d'; ctx.lineWidth = 3 * s;
+      ctx.strokeStyle = mv.fx === 'spark' ? '#ff1030' : '#ff4d6d'; ctx.lineWidth = 3 * s;
       for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + (Math.random() - 0.5) * 70 * s, hy + (Math.random() - 0.5) * 70 * s); ctx.stroke(); }
       break; }
     case 'lightning': {
@@ -349,7 +432,7 @@ function drawMoveFx(R, v, f, t) {
       const hx = fx + f.facing * 70 * s, hy = fy - 90 * s;
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 6 * s; ctx.beginPath(); ctx.arc(hx - f.facing * 30 * s, hy, 70 * s, -1.2, 1.2); ctx.stroke();
       break; }
-    case 'infinity': {
+    case 'veil': {
       ctx.strokeStyle = 'rgba(140,220,255,0.8)'; ctx.lineWidth = 2 * s;
       for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(fx, fy - 90 * s, (70 + i * 14 + (t % 10)) * s, 0, Math.PI * 2); ctx.stroke(); }
       break; }
@@ -398,29 +481,38 @@ export function render(R, m, opts = {}) {
   R.time++;
   const t = R.time;
   ctx.setTransform(R.dpr, 0, 0, R.dpr, 0, 0);
-  ctx.fillStyle = '#07060c'; ctx.fillRect(0, 0, R.w, R.h);
+  // In landscape the stage covers the whole canvas, so skip the full clear (one less full-screen fill)
+  if (!m || R.rect.h < R.h - 1 || R.rect.w < R.w - 1) { ctx.fillStyle = '#07060c'; ctx.fillRect(0, 0, R.w, R.h); }
   if (!m) return;
   if (R.rect.h < R.h - 4) drawControlDeck(R, m);
-  const v = computeView(R, m);
+  const v = computeView(R, m, opts);
   // screen shake
   const sh = m.shake * (opts.reduceShake ? 0.4 : 1);
   ctx.save();
   if (sh > 0) ctx.translate((Math.random() - 0.5) * sh * 1.4, (Math.random() - 0.5) * sh);
   const superDim = m.superFreeze > 0 ? 0.55 : 0;
-  drawStage(ctx, m.stage, v, t, superDim);
+  drawStage(ctx, m.stage, v, t, superDim, R.scale);
   ctx.save(); ctx.beginPath(); ctx.rect(v.rect.x, v.rect.y, v.rect.w, v.rect.h); ctx.clip();
   for (const f of m.p) drawShadow(ctx, v, f);
   // the fighter who acted last is drawn on top
   const order = m.p[0].state === 'attack' ? [m.p[1], m.p[0]] : [m.p[0], m.p[1]];
-  for (const f of order) { drawMoveFx(R, v, f, t); }
+  for (const f of order) { if (f.boss) drawBossAura(ctx, v, f, t); drawMoveFx(R, v, f, t); }
   for (const f of order) drawFighterWithFlash(R, v, f);
   for (const p of m.projectiles) if (!p.dead) drawProjectile(R, v, p, t);
   if (!opts.frozen) stepParticles(R);
   drawParticles(R, v);
+  const minY = v.hud.bottom + 6;
   for (const tx of R.texts) {
-    const [x, y] = toScreen(v, tx.x, tx.y + tx.age * 0.6);
+    const size = Math.round(tx.size * Math.min(1.25, 0.8 + v.s * 0.4));
+    let [x, y] = toScreen(v, tx.x, tx.y + tx.age * 0.6);
+    if (tx.clampHud) {
+      y = Math.max(y, minY + size / 2);
+      ctx.font = `italic 900 ${size}px "Arial Black", Impact, system-ui, sans-serif`;
+      const hw = ctx.measureText(tx.text).width / 2 + 6;
+      x = Math.max(v.rect.x + hw, Math.min(v.rect.x + v.rect.w - hw, x));
+    }
     ctx.globalAlpha = Math.min(1, (tx.life - tx.age) / 15);
-    outlineText(ctx, tx.text, x, y, Math.round(tx.size * Math.min(1.25, 0.8 + v.s * 0.4)), tx.color, 'center');
+    outlineText(ctx, tx.text, x, y, size, tx.color, 'center');
     ctx.globalAlpha = 1;
   }
   if (opts.hitboxes) drawHitboxes(ctx, v, m);
@@ -434,8 +526,23 @@ export function render(R, m, opts = {}) {
   }
   if (m.superFreeze > 0 && R.cutin) drawCutin(R, v, m, R.cutin);
   else R.cutin = null;
-  drawHUD(R, v, m, opts);
+  if (!opts.hideHud) drawHUD(R, v, m, opts);
   drawAnnouncer(R, v, m, opts);
+}
+
+function drawBossAura(ctx, v, f, t) {
+  const [x, y] = toScreen(v, f.x, f.y);
+  const s = v.s;
+  ctx.save();
+  ctx.globalAlpha = 0.5 + 0.15 * Math.sin(t * 0.15);
+  ctx.fillStyle = 'rgba(200,0,40,0.35)';
+  ctx.beginPath(); ctx.ellipse(x, y - 90 * s, 70 * s, 120 * s, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#ff2a40'; ctx.lineWidth = 2.5 * s;
+  for (let i = 0; i < 5; i++) {
+    const a = t * 0.08 + i * 1.26, rx = Math.cos(a) * 55 * s;
+    ctx.beginPath(); ctx.moveTo(x + rx, y - 10 * s); ctx.quadraticCurveTo(x + rx * 1.3, y - 110 * s, x + rx * 0.4, y - (190 + 20 * Math.sin(t * 0.2 + i)) * s); ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function drawHitboxes(ctx, v, m) {
@@ -503,7 +610,7 @@ function drawCutin(R, v, m, c) {
   const tw = ctx.measureText(c.name.toUpperCase()).width;
   if (tw > maxW) fs = Math.max(14, Math.floor(fs * maxW / tw));
   outlineText(ctx, c.name.toUpperCase(), tx - slide * 0.3, cy - fs * 0.15, fs, '#fff', c.side === 0 ? 'left' : 'right');
-  outlineText(ctx, f.def.name, tx, cy + fs * 0.95, Math.round(fs * 0.5), '#ffe36a', c.side === 0 ? 'left' : 'right');
+  outlineText(ctx, f.def.name, tx, cy + fs * 0.95, Math.max(12, Math.round(fs * 0.5)), '#ffe36a', c.side === 0 ? 'left' : 'right');
   ctx.restore();
 }
 
@@ -524,12 +631,10 @@ function drawControlDeck(R, m) {
 
 function drawHUD(R, v, m, opts) {
   const ctx = R.ctx, rect = v.rect;
-  const pad = Math.max(10, opts.safeTop || 0);
+  const { barH, fs, top, mH } = v.hud;
   const W = rect.w;
-  const barW = Math.min(W * 0.38, 420), barH = Math.max(14, Math.min(22, rect.h * 0.045));
-  const top = rect.y + pad + 4;
+  const barW = Math.min(W * 0.38, 420);
   const cx = rect.x + W / 2;
-  const fs = Math.max(12, Math.min(18, W / 48));
   for (let i = 0; i < 2; i++) {
     const f = m.p[i];
     const left = i === 0;
@@ -542,35 +647,40 @@ function drawHUD(R, v, m, opts) {
     const hpCol = frac > 0.5 ? '#ffd23a' : frac > 0.25 ? '#ff9a2a' : '#ff4a3a';
     fill(frac, hpCol);
     ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fillRect(x, top, barW, barH * 0.35);
-    // name
-    outlineText(ctx, f.def.name, left ? x : x + barW, top + barH + fs * 0.9, fs, '#fff', left ? 'left' : 'right', '#0b0810', 'italic 800');
+    // name (+ BOSS tag)
+    const nm = f.boss ? `${f.def.name} · BOSS` : f.def.name;
+    outlineText(ctx, nm, left ? x : x + barW, top + barH + fs * 0.9, fs, f.boss ? '#ff6a6a' : '#fff', left ? 'left' : 'right', '#0b0810', 'italic 800');
     // round pips
     for (let w = 0; w < m.roundsToWin; w++) {
       const px = left ? x + barW - 10 - w * 20 : x + 10 + w * 20;
       ctx.fillStyle = '#0b0810'; ctx.beginPath(); ctx.arc(px, top + barH + fs * 0.9, 7, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = m.wins[i] > w ? '#ffd23a' : '#3a3448'; ctx.beginPath(); ctx.arc(px, top + barH + fs * 0.9, 5, 0, Math.PI * 2); ctx.fill();
     }
-    // meter
-    const mW = barW * 0.62, mH = Math.max(8, barH * 0.55);
+    // meter; "SUPER READY" is written on the bar itself so nothing else sits in this row
+    const full = f.meter >= 100;
+    const mW = barW * 0.62, mHH = full ? Math.max(mH, 16) : mH;
     const my = top + barH + fs * 1.9;
     const mx = left ? x : x + barW - mW;
-    ctx.fillStyle = 'rgba(8,6,14,0.75)'; ctx.fillRect(mx - 2, my - 2, mW + 4, mH + 4);
-    const full = f.meter >= 100;
+    ctx.fillStyle = 'rgba(8,6,14,0.75)'; ctx.fillRect(mx - 2, my - 2, mW + 4, mHH + 4);
     const mw = mW * f.meter / 100;
-    ctx.fillStyle = full ? (R.time % 20 < 10 ? '#7ff6ff' : '#ffffff') : '#3fb5ff';
-    ctx.fillRect(left ? mx : mx + mW - mw, my, mw, mH);
-    if (full) outlineText(ctx, 'SUPER READY', left ? mx + mW + 8 : mx - 8, my + mH / 2, Math.max(12, fs * 0.75), '#7ff6ff', left ? 'left' : 'right');
-    // combo counter
+    ctx.fillStyle = full ? (R.time % 20 < 10 ? '#3fd0ff' : '#7ff6ff') : '#3fb5ff';
+    ctx.fillRect(left ? mx : mx + mW - mw, my, mw, mHH);
+    if (full) {
+      ctx.font = 'italic 900 12px "Arial Black", Impact, system-ui, sans-serif';
+      const label = ctx.measureText('SUPER READY').width + 8 < mW ? 'SUPER READY' : 'READY';
+      outlineText(ctx, label, mx + mW / 2, my + mHH / 2 + 0.5, 12, '#ffffff', 'center', '#06304a');
+    }
+    // combo counter: below the HUD, at mid-height on the attacker's side
     if (m.p[1 - i].combo >= 2) R.comboShow[i] = { n: m.p[1 - i].combo, dmg: m.p[1 - i].comboDmg, t: 70 };
     const cs = R.comboShow[i];
     if (cs && cs.t > 0 && !m.superFreeze) {
       cs.t--;
-      const cxx = left ? rect.x + 14 + (opts.safeLeft || 0) : rect.x + W - 14 - (opts.safeRight || 0);
-      const cyy = rect.y + rect.h * 0.36;
+      const cxx = left ? rect.x + 14 + (opts.safeLeft || 0) : rect.x + W - 14 - (opts.safeRight || 0) - (opts.padRight || 0);
+      const cyy = Math.max(v.hud.bottom + fs * 1.6, rect.y + rect.h * 0.40);
       ctx.globalAlpha = Math.min(1, cs.t / 15);
       outlineText(ctx, `${cs.n}`, cxx, cyy, Math.round(fs * 2.6), '#ffe36a', left ? 'left' : 'right');
-      outlineText(ctx, 'HITS', cxx, cyy + fs * 1.9, Math.round(fs * 1.1), '#fff', left ? 'left' : 'right');
-      outlineText(ctx, `${cs.dmg} dmg`, cxx, cyy + fs * 3.1, Math.round(fs * 0.85), '#ffb0b0', left ? 'left' : 'right');
+      outlineText(ctx, 'HITS', cxx, cyy + fs * 1.9, Math.max(12, Math.round(fs * 1.1)), '#fff', left ? 'left' : 'right');
+      outlineText(ctx, `${cs.dmg} dmg`, cxx, cyy + fs * 3.1, Math.max(12, Math.round(fs * 0.85)), '#ffb0b0', left ? 'left' : 'right');
       ctx.globalAlpha = 1;
     }
   }
@@ -579,12 +689,20 @@ function drawHUD(R, v, m, opts) {
   ctx.beginPath(); ctx.moveTo(cx - 34, top - 4); ctx.lineTo(cx + 34, top - 4); ctx.lineTo(cx + 28, top + barH + 22); ctx.lineTo(cx - 28, top + barH + 22); ctx.fill();
   const secs = m.training ? '∞' : String(Math.ceil(m.clock / FPS)).padStart(2, '0');
   outlineText(ctx, secs, cx, top + barH * 0.5 + 9, Math.round(barH + 12), m.clock < 10 * FPS && !m.training ? '#ff5050' : '#fff');
+  // training chip sits under the timer, between the two name plates
+  if (opts.training) {
+    const cy = top + barH + 34;
+    ctx.fillStyle = 'rgba(40,180,120,0.9)';
+    ctx.fillRect(cx - 38, cy - 9, 76, 18);
+    outlineText(ctx, 'TRAINING', cx, cy + 0.5, 12, '#fff', 'center', '#0b3020', '800');
+  }
 }
 
 function drawAnnouncer(R, v, m, opts) {
   const ctx = R.ctx, rect = v.rect;
-  const cx = rect.x + rect.w / 2, cy = rect.y + rect.h * 0.42;
-  const big = Math.max(30, Math.min(84, rect.w / 10));
+  const big = Math.max(30, Math.min(84, rect.w / 10, rect.h * 0.15));
+  // announcements sit just under the HUD so they never hide the fighters' heads or victory poses
+  const cx = rect.x + rect.w / 2, cy = Math.min(rect.y + rect.h * 0.42, v.hud.bottom + big * 0.62 + 6);
   if (m.phase === 'intro' && !m.training) {
     const t = 100 - m.phaseTimer;
     if (m.phaseTimer > 30) {
@@ -597,8 +715,9 @@ function drawAnnouncer(R, v, m, opts) {
     }
   }
   if (m.phase === 'roundEnd' || m.phase === 'matchEnd') {
-    const t = 170 - m.phaseTimer;
-    if (t < 95 && m.phase === 'roundEnd') {
+    const total = m.phaseTotal || 170;
+    const t = total - m.phaseTimer;
+    if (t < total * 0.56 && m.phase === 'roundEnd') {
       const label = m.roundResult === 'time' ? 'TIME' : m.roundResult === 'double' ? 'DOUBLE K.O.' : 'K.O.';
       const k = Math.min(1, t / 8);
       outlineText(ctx, label, cx, cy, Math.round(big * (2 - k)), m.roundResult === 'time' ? '#fff' : '#ff3a3a');
@@ -609,7 +728,6 @@ function drawAnnouncer(R, v, m, opts) {
         outlineText(ctx, 'PERFECT', cx, cy + big * 0.8, Math.round(big * 0.5), '#ffd23a');
     }
   }
-  if (opts.banner) outlineText(ctx, opts.banner, cx, rect.y + rect.h * 0.22, Math.round(big * 0.38), '#fff');
 }
 
 export { STAGES };

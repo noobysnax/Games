@@ -2,7 +2,7 @@
 import { createMatch, step, emptyInput, FPS, moveList } from './sim.js';
 import { ROSTER, getFighter } from './roster.js';
 import { createAI, aiInput } from './ai.js';
-import { createRenderer, resize, render, onEvent as fxEvent, STAGES } from './render.js';
+import { createRenderer, resize, render, setRenderScale, onEvent as fxEvent, STAGES, SCALE_MIN } from './render.js';
 import { drawPortrait } from './fighterArt.js';
 import { createInput, readInput, setControlsVisible, setSuperReady } from './input.js';
 import * as audio from './audio.js';
@@ -112,10 +112,11 @@ function toggleFullscreen() {
 function buildGrid() {
   const grid = $('#grid');
   grid.innerHTML = '';
+  const clears = store.get('stats', {}).clears || {};
   ROSTER.forEach((def, i) => {
     const b = document.createElement('button');
     b.className = 'card'; b.dataset.id = def.id; b.dataset.i = i;
-    b.innerHTML = `<canvas></canvas><span class="nm">${def.name}</span>`;
+    b.innerHTML = `<canvas></canvas><span class="nm">${def.name}</span>${clears[def.id] ? '<span class="clr" title="Arcade cleared">★ CLEAR</span>' : ''}`;
     b.addEventListener('click', () => { pickCard(def.id); });
     grid.appendChild(b);
   });
@@ -157,13 +158,12 @@ function refreshSelect() {
   const def = getFighter(cur);
   const st = def.stats;
   const bar = (v, lo, hi) => `<div class="bar"><i style="width:${Math.round(20 + 80 * (v - lo) / (hi - lo))}%"></i></div>`;
-  const style = { kaito: 'Rushdown', sora: 'Zoner', ryo: 'Brawler', raiken: 'Speed', megu: 'Trapper', haru: 'Power', shuzen: 'Zoner / Power', karasu: 'Trickster' }[def.id];
+  const style = def.style;
   $('#info').innerHTML = `
     <div class="nm">${def.name}</div><div class="tt">${def.title} · ${style}</div>
     <p class="bl">${def.blurb}</p>
-    <div class="stats"><span>Power</span>${bar(st.power, 0.9, 1.15)}<span>Speed</span>${bar(st.speed, 0.9, 1.15)}<span>Health</span>${bar(st.hp, 940, 1060)}</div>
-    <div class="moves"><b>${def.S.name}</b><span>S</span><b>${def.S2.name}</b><span>↓ + S</span><b>★ ${def.X.name}</b><span>Super</span></div>
-    <button class="btn ghost" data-act="moves" style="min-height:40px;font-size:13px">Full move list</button>`;
+    <div class="stats"><span>Power</span>${bar(st.power, 0.95, 1.15)}<span>Speed</span>${bar(st.speed, 0.88, 1.22)}<span>Health</span>${bar(st.hp, 880, 1110)}</div>
+    <div class="moves"><b>${def.S.name}</b><span>S</span><b>${def.S2.name}</b><span>↓ + S</span><b>★ ${def.X.name}</b><span>Super</span></div>`;
   selectTitles();
   buildOpts();
 }
@@ -208,7 +208,7 @@ function startArcade() {
   for (let i = others.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [others[i], others[j]] = [others[j], others[i]]; }
   const boss = p1 === 'shuzen' ? 'sora' : 'shuzen';
   const ladder = others.filter(id => id !== boss).slice(0, 4).concat([boss]);
-  G.arcade = { ladder, idx: 0, p1, base: G.sel.difficulty, continues: 0, stats: { dmg: 0, maxCombo: 0, supers: 0, perfects: 0, time: 0 } };
+  G.arcade = { ladder, idx: 0, p1, base: G.sel.difficulty, retries: 0, stats: { dmg: 0, maxCombo: 0, supers: 0, perfects: 0, time: 0 } };
   arcadeNext();
 }
 function arcadeLevel(i) {
@@ -219,7 +219,8 @@ function arcadeLevel(i) {
 }
 function arcadeNext() {
   const a = G.arcade;
-  goVs({ p1: a.p1, p2: a.ladder[a.idx], stage: a.idx % STAGES.length === 2 && a.idx === 4 ? 1 : (a.idx === 4 ? 1 : a.idx % STAGES.length), level: arcadeLevel(a.idx) });
+  const boss = a.idx === a.ladder.length - 1;
+  goVs({ p1: a.p1, p2: a.ladder[a.idx], stage: boss ? 1 : a.idx % STAGES.length, level: arcadeLevel(a.idx), boss });
 }
 
 // ---------------- VS screen ----------------
@@ -258,12 +259,13 @@ function txt(ctx, t, x, y, size, col) {
 $('#vs').addEventListener('pointerdown', () => { if (G.screen === 'vs') { clearTimeout(vsTimer); startFight(vsData); } });
 
 // ---------------- fight ----------------
-function startFight({ p1, p2, stage = 0, level = 'normal', training = false, tutorial = false }) {
+function startFight({ p1, p2, stage = 0, level = 'normal', training = false, tutorial = false, boss = false }) {
   audio.unlockAudio();
-  G.match = createMatch({ p1, p2, stage, seed: (Math.random() * 1e9) | 0, training: training || tutorial });
+  G.match = createMatch({ p1, p2, stage, seed: (Math.random() * 1e9) | 0, training: training || tutorial, boss });
   G.match.p2Level = level;
   G.ai = training || tutorial ? null : createAI(level);
-  G.last = { p1, p2, stage, level, training, tutorial };
+  G.last = { p1, p2, stage, level, training, tutorial, boss };
+  G.roundEndAt = 0; adapt.skip = 8; adapt.win.length = 0;
   G.paused = false; G.resultTimer = 0;
   R.particles.length = 0; R.texts.length = 0; R.cam.x = 800; R.cutin = null;
   $('#trainBox').hidden = !training;
@@ -308,6 +310,7 @@ function tick() {
     if (e.type === 'fight') audio.announce('Fight!');
     if (e.type === 'ko') setTimeout(() => audio.announce('K.O.'), 250);
     if (e.type === 'roundEnd' && e.result === 'time') audio.announce('Time');
+    if (e.type === 'roundEnd') G.roundEndAt = performance.now();
     if (G.tutorial) tutorialEvent(e);
   }
   m.events.length = 0;
@@ -315,7 +318,7 @@ function tick() {
   if (m.training && !G.tutorial) updateInputDisplay(p1);
   if (m.phase === 'matchEnd') {
     G.resultTimer++;
-    if (G.resultTimer === 50) showResults();
+    if (G.resultTimer === 10) showResults();
   }
 }
 
@@ -364,16 +367,38 @@ function showResults() {
     if (won && a.idx >= a.ladder.length) {
       st.clears = st.clears || {}; st.clears[a.p1] = true; store.set('stats', st);
       $('#resTitle').textContent = 'CHAMPION!';
-      $('#resStats').innerHTML += `<span>Arcade</span><b>Cleared on ${a.base}${a.continues ? ` (${a.continues} continues)` : ''}</b>`;
+      $('#resStats').innerHTML += `<span>Arcade</span><b>Cleared on ${a.base}${a.retries ? ` (${a.retries} ${a.retries === 1 ? 'retry' : 'retries'})` : ''}</b>`;
       btns.push(['primary', 'Menu', 'quit'], ['', 'Play again', 'arcadeAgain']);
     } else if (won) btns.push(['primary', 'Next fight →', 'arcadeNext'], ['ghost', 'Quit', 'quit']);
-    else btns.push(['primary', 'Continue', 'arcadeRetry'], ['ghost', 'Quit', 'quit']);
+    else btns.push(['primary', 'Retry', 'arcadeRetry'], ['ghost', 'Quit', 'quit']);
   } else {
     btns.push(['primary', 'Rematch', 'rematch'], ['', 'Characters', 'chars'], ['ghost', 'Menu', 'quit']);
   }
   $('#resBtns').innerHTML = btns.map(([c, t, a]) => `<button class="btn ${c}" data-act="${a}">${t}</button>`).join('');
-  openModal('results');
   setControlsVisible(input, false);
+  if (G.mode === 'arcade' && G.arcade && won && G.arcade.idx >= G.arcade.ladder.length) showEnding(p.def);
+  else openModal('results');
+}
+
+// Arcade ending splash: a short epilogue for the fighter who cleared the ladder, then the results
+function showEnding(def) {
+  $('#endTitle').textContent = `${def.name} · Ending`;
+  $('#endTx').textContent = def.ending || '';
+  openModal('ending');
+  requestAnimationFrame(() => {
+    const c = $('#endArt'); const rr = c.getBoundingClientRect();
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    c.width = rr.width * dpr; c.height = rr.height * dpr;
+    const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const g = ctx.createLinearGradient(0, 0, rr.width, rr.height);
+    g.addColorStop(0, def.look.aura); g.addColorStop(0.6, '#1a1024'); g.addColorStop(1, '#07060c');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, rr.width, rr.height);
+    ctx.fillStyle = 'rgba(255,240,200,0.85)';
+    ctx.beginPath(); ctx.arc(rr.width * 0.72, rr.height * 0.34, Math.min(rr.width, rr.height) * 0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    for (let i = 0; i < 9; i++) ctx.fillRect(i * rr.width / 9, rr.height * (0.62 + (i % 3) * 0.05), rr.width / 9 - 4, rr.height);
+    drawPortrait(ctx, def, rr.width * 0.34, rr.height * 0.48, Math.min(rr.height * 0.6, rr.width * 0.45), 1, 0);
+  });
 }
 
 // ---------------- tutorial ----------------
@@ -454,6 +479,8 @@ $('#dummyBtn').addEventListener('click', () => {
 });
 
 function showMoves() {
+  // the move list replaces the pause panel rather than stacking on top of it
+  if ($('#pause').classList.contains('active')) { G.movesFromPause = true; openModal('pause', false); }
   const id = G.screen === 'select' ? (G.sel.picking === 1 ? G.sel.p1 : G.sel.p2) : (G.match ? G.match.p[0].id : 'kaito');
   const def = getFighter(id);
   $('#mvTitle').textContent = def.name + ' · Moves';
@@ -473,16 +500,17 @@ const ACTIONS = {
   confirm: () => confirmSelect(),
   randomOpp: () => { const o = ROSTER.filter(r => r.id !== G.sel.p1); G.sel.p2 = o[Math.floor(Math.random() * o.length)].id; refreshSelect(); confirmSelect(); },
   moves: () => showMoves(),
-  closeMoves: () => openModal('movesModal', false),
+  closeMoves: () => { openModal('movesModal', false); if (G.movesFromPause) { G.movesFromPause = false; if (G.paused) openModal('pause'); } },
+  endingDone: () => { openModal('ending', false); openModal('results'); },
   resume: () => pause(false),
   restart: () => { openModal('pause', false); if (G.tutorial) startTutorial(); else startFight(G.last); },
-  quit: () => { $$('.modal').forEach(m => m.classList.remove('active')); G.paused = false; G.tutorial = null; G.arcade = null; G.match = null; audio.stopMusic(); show('title'); },
+  quit: () => { G.movesFromPause = false; $$('.modal').forEach(m => m.classList.remove('active')); G.paused = false; G.tutorial = null; G.arcade = null; G.match = null; audio.stopMusic(); show('title'); },
   mute2: () => { audio.setMuted(!audio.isMuted()); syncAudioBtns(); },
   hitbox: () => { G.hitboxes = !G.hitboxes; $('#hitboxBtn').textContent = 'Hitboxes: ' + (G.hitboxes ? 'on' : 'off'); },
   rematch: () => { openModal('results', false); startFight(G.last); },
   chars: () => { openModal('results', false); G.match = null; openSelect(G.mode === 'arcade' ? 'arcade' : 'versus'); },
   arcadeNext: () => { openModal('results', false); arcadeNext(); },
-  arcadeRetry: () => { openModal('results', false); G.arcade.continues++; arcadeNext(); },
+  arcadeRetry: () => { openModal('results', false); G.arcade.retries++; arcadeNext(); },
   arcadeAgain: () => { openModal('results', false); openSelect('arcade'); },
   startTut: () => startTutorial(),
   skipTut: () => { store.set('tutorialDone', true); openModal('firstRun', false); const f = G.pendingAfterTut; G.pendingAfterTut = null; f && f(); },
@@ -519,15 +547,13 @@ function moveFocus(dx, dy) {
     return setKFocus(pref);
   }
   const r0 = kf.getBoundingClientRect(); const c0 = [r0.left + r0.width / 2, r0.top + r0.height / 2];
-  let best = null, bd = Infinity;
-  for (const el of els) {
-    if (el === kf) continue;
+  let best = null, bd = 1e9;
+  for (const el of els.filter(b => b !== kf)) {
     const r = el.getBoundingClientRect(); const c = [r.left + r.width / 2, r.top + r.height / 2];
     const vx = c[0] - c0[0], vy = c[1] - c0[1];
-    const along = vx * dx + vy * dy; if (along <= 4) continue;
-    const across = Math.abs(vx * dy - vy * dx);
-    const d = along + across * 2.2;
-    if (d < bd) { bd = d; best = el; }
+    const along = vx * dx + vy * dy;
+    const d = along + Math.abs(vx * dy - vy * dx) * 2.2;
+    if (along > 4 && d < bd) { bd = d; best = el; }
   }
   if (best) { setKFocus(best); audio.play('ui'); if (best.classList.contains('card')) pickCard(best.dataset.id); }
 }
@@ -541,7 +567,7 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (G.screen === 'vs' && ['Enter', 'Space'].includes(e.code)) { clearTimeout(vsTimer); startFight(vsData); return; }
-  if (G.screen === 'fight' && !modalOpen()) return;
+  if (G.screen === 'fight' && !modalOpen()) { trySkipOutro(); return; }
   const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] };
   if (dirs[e.code]) { e.preventDefault(); moveFocus(...dirs[e.code]); return; }
   if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyJ') {
@@ -552,6 +578,38 @@ window.addEventListener('keydown', e => {
   }
 });
 
+// Tap or press any key during the final K.O. outro to jump straight to the results.
+function trySkipOutro() {
+  const m = G.match;
+  if (!m || G.paused || modalOpen() || performance.now() - (G.roundEndAt || 0) < 600) return;
+  if (m.phase === 'roundEnd' && m.phaseTotal < 170 && m.phaseTimer > 1) { m.slowmo = 0; m.hitstop = 0; m.phaseTimer = 1; }
+  else if (m.phase === 'matchEnd' && G.resultTimer < 9) G.resultTimer = 9;
+}
+document.addEventListener('pointerdown', () => { if (G.screen === 'fight') trySkipOutro(); }, true);
+
+// Adaptive render resolution: drop the backing-store scale when frames run long, creep back up when there is headroom.
+function adapt(dt) {
+  if (adapt.skip > 0) { adapt.skip--; return; }
+  const w = adapt.win;
+  w.push(dt);
+  const sum = w.reduce((a, b) => a + b, 0);
+  if (w.length < 8 || (sum < 400 && w.length < 24)) return; // ~0.4 s windows, at least 8 frames
+  const avg = sum / w.length;
+  w.length = 0;
+  if (avg > 20 && R.scale > SCALE_MIN) {
+    adapt.failed = R.scale;
+    const next = Math.min(R.scale - 0.25, Math.floor(R.scale * Math.sqrt(17 / avg) * 4) / 4);
+    setRenderScale(R, next); store.set('renderScale', R.scale);
+    adapt.good = 0; adapt.skip = 10;
+  } else if (avg < 17.6) {
+    adapt.good++;
+    const up = R.scale + 0.25;
+    if (adapt.good >= 8 && up <= R.cap && up < adapt.failed) { setRenderScale(R, up); store.set('renderScale', R.scale); adapt.good = 0; adapt.skip = 10; }
+  } else adapt.good = 0;
+}
+adapt.win = []; adapt.good = 0; adapt.failed = 99; adapt.skip = 0;
+
+const tutBoxEl = $('#tutBox');
 // ---------------- main loop ----------------
 const STEP_MS = 1000 / FPS;
 let last = performance.now();
@@ -569,8 +627,13 @@ function frame(now) {
       while (G.acc >= STEP_MS && n++ < 8) { tick(); G.acc -= STEP_MS; }
       if (n >= 8) G.acc = 0;
     }
-    const banner = G.match.training && !G.tutorial ? 'TRAINING' : '';
-    render(R, G.match, { hitboxes: G.hitboxes, frozen: G.paused, safeTop: G.safe.t, safeLeft: G.safe.l, safeRight: G.safe.r, banner });
+    if (!G.paused) adapt(dt);
+    if (G.tutorial) tutBoxEl.classList.toggle('hideFx', G.match.superFreeze > 0);
+    const landscapeTouch = (isTouch || input.usingTouch) && !document.body.classList.contains('portrait');
+    render(R, G.match, {
+      hitboxes: G.hitboxes, frozen: G.paused, safeTop: G.safe.t, safeLeft: G.safe.l, safeRight: G.safe.r,
+      training: G.match.training && !G.tutorial, padRight: landscapeTouch ? 250 : 0,
+    });
   } else if (G.screen === 'select' || G.screen === 'title') {
     // idle: nothing to draw on the game canvas
   }
@@ -590,6 +653,7 @@ window.__game = {
 };
 
 // ---------------- boot ----------------
+R.scale = +store.get('renderScale', 0) || 0;
 layout();
 syncAudioBtns();
 show('title');

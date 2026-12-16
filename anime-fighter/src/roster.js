@@ -93,7 +93,7 @@ export const ROSTER = [
     style: 'Brawler', normals: 'rush',
     ending: 'He wins, apologizes to everyone he punched, and runs off to catch the last train.',
     stats: { hp: 1040, speed: 1.08, power: 1.0, jump: 1.08 },
-    look: { skin: '#f0c49c', hair: '#ff8fb1', hairStyle: 'messy', top: '#1c2135', top2: '#c22a3a', bottom: '#1c2135',
+    look: { skin: '#f0c49c', hair: '#d4622a', hairStyle: 'messy', top: '#1c2135', top2: '#c22a3a', bottom: '#1c2135',
       accent: '#c22a3a', accessory: 'hood', eye: '#7a4a2c', aura: '#ff4d6d' },
     S: { name: 'Echo Fist', kind: 'rush', startup: 10, active: 16, recovery: 16, dmg: 44, hits: 2, hitInterval: 12,
       lunge: 7, hitstun: 24, blockstun: 13, kb: 11, box: { x: 10, y: 85, w: 78, h: 48 }, fx: 'cursed', sfx: 'heavy' },

@@ -231,4 +231,17 @@ test('arcade boss variant has more health and damage', () => {
   assert.ok(b.p[1].maxHp > a.p[1].maxHp && b.p[1].moves.H.dmg > a.p[1].moves.H.dmg && b.p[1].boss);
 });
 
+test('KO to match end takes under 2.5 s of sim time on the deciding round', () => {
+  const m = createMatch({ p1: 'kaito', p2: 'ryo' });
+  m.phase = 'fight'; m.wins[0] = 1; m.p[1].hp = 1;
+  m.p[0].x = 700; m.p[1].x = 790;
+  let n = 0;
+  while (m.p[1].hp > 0 && n++ < 120) step(m, { p1: I({ heavy: n < 3 }), p2: I() });
+  assert.ok(m.p[1].hp <= 0, 'heavy should KO');
+  let k = 0;
+  while (m.phase !== 'matchEnd' && k++ < 600) step(m, { p1: I(), p2: I() });
+  assert.equal(m.phase, 'matchEnd');
+  assert.ok(k < 150, `outro took ${k} frames`);
+});
+
 console.log(`\n${passed} passed`);

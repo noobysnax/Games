@@ -229,7 +229,7 @@ function applyHit(m, atk, def, h, inpDef, hx, hy, isProj, hitIdx = 0) {
 
 function koFighter(m, f, dir) {
   f.state = 'ko'; f.vy = 13; f.vx = dir * 7; f.y = Math.max(f.y, 1); f.move = null;
-  m.slowmo = 70; m.hitstop = Math.max(m.hitstop, 18); m.shake = 16;
+  m.slowmo = 45; m.hitstop = Math.max(m.hitstop, 18); m.shake = 16;
   emit(m, { type: 'ko', side: f.side, x: f.x, y: f.y + 100 });
 }
 
@@ -526,8 +526,10 @@ function pushApart(m) {
 }
 
 function endRound(m, winner, result) {
-  m.phase = 'roundEnd'; m.phaseTimer = 170; m.roundWinner = winner; m.roundResult = result;
   if (winner >= 0) m.wins[winner]++;
+  // the match-ending round gets a shorter outro so KO-to-results stays under 3 s
+  const last = m.wins.some(w => w >= m.roundsToWin) || m.round >= 5;
+  m.phase = 'roundEnd'; m.phaseTimer = m.phaseTotal = last ? 90 : 170; m.roundWinner = winner; m.roundResult = result;
   emit(m, { type: 'roundEnd', winner, result });
 }
 

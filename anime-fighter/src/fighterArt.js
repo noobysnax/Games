@@ -23,9 +23,9 @@ const P = {
   block: { ...STANCE, lean: -0.08, head: 0.25, armF: [2.1, 2.3], armB: [1.9, 2.5], legF: [0.42, -0.5], legB: [-0.35, -0.1] },
   hit: { ...STANCE, lean: -0.5, head: -0.5, armF: [-0.5, 0.6], armB: [-0.9, 0.4], legF: [0.5, -0.4], legB: [-0.2, 0.3] },
   air: { ...STANCE, lean: -0.6, head: -0.6, armF: [2.4, 0.3], armB: [-1.6, 0.3], legF: [0.6, -0.9], legB: [0.1, -0.5] },
-  down: { ...STANCE, lean: -1.57, head: -0.2, rot: 0, armF: [-1.2, 0.2], armB: [-1.4, 0.3], legF: [0.2, -0.1], legB: [-0.1, 0.1] },
+  down: { ...STANCE, lean: -1.57, head: -0.2, rot: 0, armF: [0.25, 0.1], armB: [0.1, 0.1], legF: [0.2, -0.1], legB: [-0.1, 0.1] },
   dash: { ...STANCE, lean: 0.55, head: -0.25, armF: [-0.4, 0.4], armB: [-0.8, 0.3], legF: [1.1, -1.2], legB: [-0.7, -0.6] },
-  victory: { ...STANCE, lean: -0.05, head: -0.15, armF: [3.0, 0.2], armB: [0.2, 0.6], legF: [0.15, -0.05], legB: [-0.15, 0.0] },
+  victory: { ...STANCE, lean: -0.05, head: -0.15, armF: [2.3, 0.6], armB: [0.2, 0.6], legF: [0.15, -0.05], legB: [-0.15, 0.0] },
   // attacks: [anticipation, strike]
   jab: [{ ...STANCE, armF: [0.7, 2.0], lean: 0.05 }, { ...STANCE, lean: 0.25, armF: [1.62, 0.02], armB: [0.5, 1.9] }],
   cross: [{ ...STANCE, armB: [0.4, 2.0], lean: -0.05 }, { ...STANCE, lean: 0.35, armB: [1.65, 0.0], armF: [0.6, 2.0], legB: [-0.55, 0.2] }],
@@ -39,6 +39,26 @@ const P = {
   slam: [{ ...STANCE, lean: -0.25, armF: [3.0, 0.3], armB: [2.8, 0.4], legF: [0.5, -0.8] }, { ...STANCE, lean: 0.6, armF: [0.6, 0.1], armB: [0.5, 0.1], legF: [1.0, -1.4], legB: [-0.2, -0.9] }],
   grab: [{ ...STANCE, armF: [1.4, 0.4], armB: [1.3, 0.5], lean: 0.3 }, { ...STANCE, lean: -0.3, head: -0.2, armF: [2.6, 0.5], armB: [2.4, 0.6] }],
 };
+// One bespoke [wind-up, release] pose pair per fighter's super.
+const SUPER_POSES = {
+  kaito: [{ ...STANCE, lean: 0.35, armF: [0.5, 2.2], armB: [0.6, 2.2], legF: [1.0, -1.5], legB: [0.3, -1.2] },
+    { ...STANCE, lean: 0.55, head: -0.2, armF: [1.6, 0.0], armB: [-0.8, 0.5], legF: [0.9, -0.9], legB: [-0.8, 0.3] }],
+  sora: [{ ...STANCE, lean: -0.1, head: 0.15, armF: [1.0, 2.3], armB: [0.2, 0.4] },
+    { ...STANCE, lean: -0.15, head: 0.1, armF: [1.55, 0.0], armB: [2.7, 0.3], legF: [0.45, -0.3], legB: [-0.45, 0.1] }],
+  ryo: [{ ...STANCE, lean: -0.25, armF: [-0.7, 1.5], armB: [0.6, 1.6], legF: [0.6, -1.0], legB: [-0.6, 0.2] },
+    { ...STANCE, lean: 0.75, head: -0.3, armF: [1.75, 0.0], armB: [-0.9, 0.4], legF: [1.0, -0.8], legB: [-1.05, 0.2] }],
+  raiken: [{ ...STANCE, lean: -0.15, head: -0.3, armF: [3.05, 0.05], armB: [0.6, 1.4], legF: [0.3, -0.2], legB: [-0.3, 0.05] },
+    { ...STANCE, lean: 0.45, armF: [1.2, 0.1], armB: [-0.6, 0.4], legF: [0.85, -0.9], legB: [-0.6, 0.1] }],
+  tobari: [{ ...STANCE, lean: 0.55, armF: [0.2, 0.2], armB: [0.3, 0.2], legF: [1.3, -2.0], legB: [0.4, -1.5] },
+    { ...STANCE, lean: -0.15, head: -0.35, armF: [2.2, 0.3], armB: [-2.2, -0.3], legF: [0.4, -0.2], legB: [-0.4, 0.05] }],
+  haru: [{ ...STANCE, lean: 0.1, armF: [0.9, 1.6], armB: [-0.8, 0.6], legF: [0.9, -1.6], legB: [-0.1, 0.0] },
+    { ...STANCE, lean: -0.35, head: 0.1, legF: [2.5, -0.15], legB: [-0.05, 0.05], armF: [0.6, 1.4], armB: [-1.1, 0.5] }],
+  shuzen: [{ ...STANCE, lean: 0, head: 0.15, armF: [1.2, 2.2], armB: [1.1, 2.3], legF: [0.4, -0.1], legB: [-0.4, 0.05] },
+    { ...STANCE, lean: -0.2, head: -0.25, armF: [2.85, 0.4], armB: [1.5, 0.0], legF: [0.5, -0.3], legB: [-0.5, 0.1] }],
+  karasu: [{ ...STANCE, lean: 0, head: 0.15, armF: [1.0, 2.6], armB: [0.3, 0.5] },
+    { ...STANCE, lean: 0.3, head: 0.1, armF: [1.4, 0.6], armB: [1.85, 0.4], legF: [0.6, -0.4], legB: [-0.5, 0.1] }],
+};
+
 function P0(k) { return k === 'crouch' ? { lean: 0.25, head: 0.05, rot: 0, armF: [1.3, 1.4], armB: [0.9, 1.8], legF: [1.25, -1.9], legB: [0.5, -1.6], drop: 0 } : STANCE; }
 
 function attackPose(f) {
@@ -63,14 +83,17 @@ function attackPose(f) {
     else if (kind === 'melee' && mv.super) key = (mv.box.x < 0 ? 'sign' : 'cast');
     else key = 'heavy';
   }
-  const [a, b] = P[key];
+  const sp = mv.super && SUPER_POSES[f.def.id];
+  const [a, b] = sp || P[key];
   const { startup, active, recovery } = mv;
   let pose;
   if (f.mf < startup) pose = mix(STANCE_FOR(f), a, ease(f.mf / Math.max(1, startup * 0.7)));
   else if (f.mf < startup + active) {
     pose = mix(a, b, ease((f.mf - startup + 1) / 2.5));
     // barrage: alternate punches
-    if (mv.hits > 3 && (key === 'heavy')) {
+    if (mv.hits > 3 && sp && mv.kind === 'rush') {
+      if (Math.floor(f.mf / 3) % 2) pose = { ...b, armF: [b.armF[0] - 0.6, b.armF[1] + 1.0], armB: [1.65, 0.0] };
+    } else if (mv.hits > 3 && (key === 'heavy')) {
       const alt = Math.floor(f.mf / 3) % 2;
       pose = alt ? b : mix(b, P.cross[1], 1);
     }
@@ -123,7 +146,7 @@ export function poseFor(f, t) {
 function victoryPose(f) {
   switch (f.def.id) {
     case 'sora': return { ...STANCE, lean: -0.05, armF: [0.6, 2.4], armB: [0.2, 0.3], legF: [0.15, 0], legB: [-0.1, 0] };
-    case 'karasu': case 'megu': return { ...P.sign[1] };
+    case 'karasu': case 'tobari': return { ...P.sign[1] };
     case 'shuzen': return { ...STANCE, lean: -0.15, head: -0.3, armF: [2.6, 0.4], armB: [2.4, 0.5], legF: [0.3, 0], legB: [-0.3, 0] };
     case 'raiken': return { ...STANCE, lean: 0, armF: [0.2, 0.3], armB: [0.2, 0.3], head: 0.2 };
     default: return P.victory;
@@ -173,18 +196,55 @@ export function drawFighter(ctx, f, sx, sy, s, opts = {}) {
   const armPts = (a) => { const e = seg(shoulder[0], shoulder[1], a[0] + lean, UA, facing, s); const h = seg(e[0], e[1], a[0] + a[1] + lean, FA, facing, s); return [shoulder, e, h]; };
   const shade = (c, amt) => shadeColor(c, amt);
 
-  // cloak / scarf behind
-  if (look.accessory === 'cloak' || look.accessory === 'hood') {
+  // cloak / hood / scarf behind
+  const flow = Math.sin(f.anim * 0.12) * 6 * s;
+  if (look.accessory === 'cloak') {
+    // wide flared long coat: a bell shape that reaches the shins, red lining showing at the hem
+    ctx.beginPath();
+    ctx.moveTo(neck[0] - 14 * s * facing, neck[1] - 4 * s);
+    ctx.quadraticCurveTo(-58 * s * facing + flow, hy + 4 * s, -66 * s * facing + flow * 1.5, hy + 78 * s);
+    ctx.lineTo(-20 * s * facing + flow, hy + 70 * s);
+    ctx.lineTo(18 * s * facing, hy + 74 * s);
+    ctx.quadraticCurveTo(22 * s * facing, hy + 20 * s, neck[0] + 10 * s * facing, neck[1] + 6 * s);
+    ctx.closePath();
+    ctx.fillStyle = OUT; ctx.fill();
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = look.top2; ctx.fillRect(-90 * s, hy + 58 * s, 180 * s, 30 * s);
+    ctx.restore();
+    ctx.save(); ctx.translate(0, -3 * s); ctx.scale(0.93, 0.93); ctx.fillStyle = '#20202c'; ctx.fill(); ctx.restore();
+  } else if (look.accessory === 'hood') {
     ctx.fillStyle = OUT;
-    const flow = Math.sin(f.anim * 0.12) * 6 * s;
     ctx.beginPath();
     ctx.moveTo(neck[0] - 12 * s * facing, neck[1]);
-    ctx.quadraticCurveTo(-40 * s * facing + flow, hy + 10 * s, -30 * s * facing + flow, hy + (look.accessory === 'cloak' ? 62 : 20) * s);
-    ctx.lineTo(hx + 8 * s * facing, hy + (look.accessory === 'cloak' ? 58 : 10) * s);
+    ctx.quadraticCurveTo(-40 * s * facing + flow, hy + 10 * s, -30 * s * facing + flow, hy + 20 * s);
+    ctx.lineTo(hx + 8 * s * facing, hy + 10 * s);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = look.accessory === 'cloak' ? '#1c1c26' : look.top2;
+    ctx.fillStyle = look.top2;
     ctx.save(); ctx.translate(0, -2 * s); ctx.scale(0.92, 0.95); ctx.fill(); ctx.restore();
+  } else if (look.accessory === 'scarf') {
+    // long ochre scarf trailing behind in two tails
+    const w = Math.sin(f.anim * 0.18) * 8 * s;
+    for (let k = 0; k < 2; k++) {
+      ctx.beginPath();
+      ctx.moveTo(neck[0] - 6 * s * facing, neck[1] + 4 * s);
+      ctx.bezierCurveTo(-30 * s * facing, neck[1] + (6 + k * 10) * s + w, -50 * s * facing, neck[1] + (12 + k * 18) * s - w,
+        -(74 - k * 14) * s * facing, neck[1] + (22 + k * 26) * s + w);
+      ctx.lineWidth = (12 - k * 2) * s; ctx.strokeStyle = OUT; ctx.lineCap = 'round'; ctx.stroke();
+      ctx.lineWidth = (8 - k * 2) * s; ctx.strokeStyle = k ? shade(look.accent, -0.2) : look.accent; ctx.stroke();
+    }
+  }
+  if (look.weapon === 'katana') {
+    // sheathed sword across the back: hilt above the rear shoulder
+    ctx.save(); ctx.translate(hx, hy); ctx.rotate(lean * facing);
+    const p0 = [18 * s * facing, 12 * s], p1 = [-60 * s * facing, -TORSO * s - 16 * s];
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = OUT; ctx.lineWidth = 9 * s; ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+    ctx.strokeStyle = '#2a2030'; ctx.lineWidth = 5.5 * s; ctx.stroke();
+    const hl = [lerp(p0[0], p1[0], 0.8), lerp(p0[1], p1[1], 0.8)];
+    ctx.strokeStyle = '#d8c070'; ctx.lineWidth = 11 * s; ctx.beginPath(); ctx.moveTo(hl[0] - 5 * s * facing, hl[1] + 1 * s); ctx.lineTo(hl[0] + 5 * s * facing, hl[1] - 1 * s); ctx.stroke();
+    ctx.strokeStyle = '#e8e4f2'; ctx.lineWidth = 5 * s; ctx.beginPath(); ctx.moveTo(hl[0], hl[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+    ctx.restore();
   }
 
   const armB = armPts(pose.armB), armF = armPts(pose.armF);
@@ -230,7 +290,7 @@ export function drawFighter(ctx, f, sx, sy, s, opts = {}) {
   // front leg
   limb(ctx, [legF[0], legF[1]], 15, look.bottom, s);
   limb(ctx, [legF[1], legF[2]], 12.5, look.bottom, s);
-  if (f.def.id === 'kaito' || f.def.id === 'megu' || f.def.id === 'karasu') {
+  if (f.def.id === 'kaito' || f.def.id === 'tobari' || f.def.id === 'karasu') {
     // shin wraps
     ctx.strokeStyle = '#e8e4dc'; ctx.lineWidth = 6 * s;
     ctx.beginPath(); ctx.moveTo(lerp(legF[1][0], legF[2][0], 0.55), lerp(legF[1][1], legF[2][1], 0.55));
@@ -241,7 +301,23 @@ export function drawFighter(ctx, f, sx, sy, s, opts = {}) {
   // head
   const hd = seg(neck[0], neck[1], Math.PI + lean + pose.head, HEAD + 2, facing, s);
   limb(ctx, [shoulder, neck], 9, skin, s);
+  if (look.accessory === 'cloak') {
+    // tall standing collar framing the back of the head
+    ctx.save(); ctx.translate(neck[0], neck[1]); ctx.rotate(lean * facing);
+    ctx.beginPath();
+    ctx.moveTo(10 * s * facing, 8 * s); ctx.lineTo(-18 * s * facing, 8 * s); ctx.lineTo(-24 * s * facing, -26 * s);
+    ctx.lineTo(-8 * s * facing, -12 * s); ctx.lineTo(8 * s * facing, -4 * s); ctx.closePath();
+    ctx.fillStyle = OUT; ctx.fill(); ctx.lineWidth = 3 * s; ctx.strokeStyle = OUT; ctx.stroke();
+    ctx.save(); ctx.scale(0.85, 0.85); ctx.fillStyle = look.top2; ctx.fill(); ctx.restore();
+    ctx.restore();
+  }
   drawHead(ctx, f, hd[0], hd[1], s, facing, lean + pose.head);
+  if (look.accessory === 'scarf') {
+    ctx.save(); ctx.translate(neck[0], neck[1]); ctx.rotate(lean * facing);
+    ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(0, 2 * s, 14 * s, 8 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = look.accent; ctx.beginPath(); ctx.ellipse(0, 2 * s, 11.5 * s, 5.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
 
   // front arm
   limb(ctx, [armF[0], armF[1]], 11.5, sleeve, s);
@@ -328,6 +404,15 @@ export function drawHead(ctx, f, x, y, s, facing, tilt = 0, big = false) {
       ctx.beginPath(); ctx.moveTo(-r * 0.9, -r * 0.6); ctx.lineTo(-r * 1.7, -r * 0.3 + fl); ctx.lineTo(-r * 1.6, -r * 0.15 + fl); ctx.lineTo(-r * 0.9, -r * 0.4); ctx.fill();
     }
   }
+  if (look.horns) {
+    // two short curved horns
+    for (const hxp of [-0.35, 0.4]) {
+      ctx.beginPath();
+      ctx.moveTo(r * (hxp - 0.18), -r * 0.78); ctx.quadraticCurveTo(r * (hxp - 0.25), -r * 1.35, r * (hxp - 0.05), -r * 1.75);
+      ctx.quadraticCurveTo(r * (hxp + 0.02), -r * 1.3, r * (hxp + 0.18), -r * 0.82); ctx.closePath();
+      ctx.fillStyle = '#e9dcc4'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = OUT; ctx.stroke();
+    }
+  }
   if (look.accessory === 'collar') { ctx.fillStyle = '#141826'; ctx.fillRect(-r * 0.8, r * 0.75, r * 1.6, r * 0.45); }
   if (look.accessory === 'hood') { ctx.fillStyle = look.top2; ctx.fillRect(-r * 0.9, r * 0.82, r * 1.4, r * 0.35); }
   ctx.restore();
@@ -389,6 +474,18 @@ function hairShape(ctx, style, r, back, anim) {
         ctx.quadraticCurveTo(-r * 0.2, -r * 0.6, -r * 0.7, -r * 0.7);
       }
       break;
+    case 'wild': // big shaggy mane sweeping back and down to the nape
+      if (back) {
+        ctx.moveTo(-r * 0.5, r * 0.7); ctx.lineTo(-r * 1.9, r * 0.55 + sway); ctx.lineTo(-r * 1.35, r * 0.1); ctx.lineTo(-r * 2.1, -r * 0.35 + sway);
+        ctx.lineTo(-r * 1.3, -r * 0.7); ctx.lineTo(-r * 1.75, -r * 1.3 + sway); ctx.lineTo(-r * 0.75, -r * 1.25); ctx.lineTo(-r * 0.55, -r * 1.85);
+        ctx.lineTo(-r * 0.05, -r * 1.3); ctx.lineTo(r * 0.45, -r * 1.7); ctx.lineTo(r * 0.6, -r * 1.15); ctx.lineTo(r * 1.15, -r * 1.2);
+        ctx.lineTo(r * 1.0, -r * 0.5); ctx.quadraticCurveTo(0, -r * 0.4, -r * 0.5, r * 0.7);
+      } else {
+        ctx.moveTo(-r * 0.9, -r * 0.35); ctx.quadraticCurveTo(-r * 0.4, -r * 1.3, r * 0.7, -r * 1.0);
+        ctx.lineTo(r * 1.1, -r * 0.35); ctx.lineTo(r * 0.8, -r * 0.45); ctx.lineTo(r * 0.85, -r * 0.05); ctx.lineTo(r * 0.55, -r * 0.4);
+        ctx.lineTo(r * 0.35, -r * 0.15); ctx.lineTo(r * 0.2, -r * 0.5); ctx.quadraticCurveTo(-r * 0.4, -r * 0.6, -r * 0.9, -r * 0.35);
+      }
+      break;
     case 'bob':
       if (back) {
         ctx.moveTo(-r * 1.05, r * 0.85); ctx.quadraticCurveTo(-r * 1.35, -r * 1.25, r * 0.2, -r * 1.2);
@@ -446,6 +543,23 @@ export function drawPortrait(ctx, def, cx, cy, size, facing = 1, anim = 0) {
   ctx.fillStyle = def.look.top2;
   ctx.fillRect(cx - 6 * s, cy + 26 * s, 12 * s, 22 * s);
   ctx.fillStyle = def.look.skin; ctx.fillRect(cx - 7 * s, cy + 12 * s, 14 * s, 14 * s);
+  const L = def.look;
+  if (L.weapon === 'katana') {
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = OUT; ctx.lineWidth = 7 * s; ctx.beginPath(); ctx.moveTo(cx + 26 * s * facing, cy + 40 * s); ctx.lineTo(cx - 30 * s * facing, cy - 22 * s); ctx.stroke();
+    ctx.strokeStyle = '#e8e4f2'; ctx.lineWidth = 4 * s; ctx.stroke();
+    ctx.strokeStyle = '#d8c070'; ctx.lineWidth = 9 * s; ctx.beginPath(); ctx.moveTo(cx - 14 * s * facing, cy - 2 * s); ctx.lineTo(cx - 20 * s * facing, cy - 10 * s); ctx.stroke();
+  }
+  if (L.accessory === 'cloak') {
+    ctx.fillStyle = OUT;
+    for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(cx + d * 8 * s, cy + 28 * s); ctx.lineTo(cx + d * 26 * s, cy + 26 * s); ctx.lineTo(cx + d * 24 * s, cy - 6 * s); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = L.top2;
+    for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(cx + d * 10 * s, cy + 25 * s); ctx.lineTo(cx + d * 23 * s, cy + 23 * s); ctx.lineTo(cx + d * 22 * s, cy - 1 * s); ctx.closePath(); ctx.fill(); }
+  }
   drawHead(ctx, fake, cx, cy, s * 1.0, facing, 0, true);
+  if (L.accessory === 'scarf') {
+    ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(cx, cy + 22 * s, 20 * s, 9 * s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = L.accent; ctx.beginPath(); ctx.ellipse(cx, cy + 22 * s, 17.5 * s, 6.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.restore();
 }
