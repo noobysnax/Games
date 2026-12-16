@@ -1,0 +1,197 @@
+===== a1
+load ms 63 57.59999999962747
+scroll [ 390, 390, 844, 844 ]
+tut step after idle 0
+after walk 1
+before jump (should be 1) 1
+after jump 2
+after combo 3
+after heavy 4
+after special 5
+after block 6
+after throw 7
+after super 8
+ls {"acc.renderScale":"2","acc.tutorialDone":"true"}
+after reload screen select firstRun open false
+ERR []
+===== a2
+Terminated
+===== a3
+attack-state samples 15 moves [ '', 'L1' ]
+latency [ 'idle', 1 ]
+latency [ 'idle', 1 ]
+latency [ 'idle', 1 ]
+buffer [27,{"hits":0,"blocks":0,"maxCombo":0,"supers":0,"specials":0,"throws":0,"dmg":0},"H,H,H,H,H,H,H,H,H,H,H,H,H,H,H,H,H,H,H,L1,L1,L1,L1,L1,L1,L1,L1,L1,L1,L1"]
+ERR []
+===== a4
+attack starts 3 x moved during taps 125 pointerdown:3:stickKnob pointerdown:4:tl pointerup:4:tbtn tbtn-light down pointerdown:5:tl pointerup:5:tbtn tbtn-light down pointerdown:6:tl pointerup:6:tbtn tbtn-light down pointerup:3:stickZone
+ERR []
+===== a5
+heavy seq frame/p0state/mf/p1state/hitstop/shake/flash:
+ 19/idle/0/idle/0/0/0
+ 20/idle/0/idle/0/0/0
+ 21/idle/0/idle/0/0/0
+ 22/idle/0/idle/0/0/0
+ 22/idle/0/idle/0/0/0
+ 23/idle/0/idle/0/0/0
+ 23/idle/0/idle/0/0/0
+ 24/idle/0/idle/0/0/0
+ 24/idle/0/idle/0/0/0
+ 25/idle/0/idle/0/0/0
+ 26/idle/0/idle/0/0/0
+ 26/idle/0/idle/0/0/0
+ 27/idle/0/idle/0/0/0
+ 27/idle/0/idle/0/0/0
+ 28/idle/0/idle/0/0/0
+ 28/idle/0/idle/0/0/0
+blk 96/idle/0/0/1000
+blk 97/idle/0/0/1000
+blk 97/idle/0/0/1000
+blk 98/idle/0/0/1000
+blk 98/idle/0/0/1000
+blk 99/idle/0/0/1000
+blk 99/idle/0/0/1000
+blk 100/idle/0/0/1000
+blk 100/idle/0/0/1000
+blk 100/idle/0/0/1000
+light hit maxShake 0 maxHitstop 4
+ERR []
+===== a6
+f39 p0:attack/H/mf1 p1:idle hp1000 stop0 shake0.0 flash0 parts0
+f40 p0:attack/H/mf2 p1:idle hp1000 stop0 shake0.0 flash0 parts0
+f41 p0:attack/H/mf3 p1:idle hp1000 stop0 shake0.0 flash0 parts0
+f42 p0:attack/H/mf4 p1:idle hp1000 stop0 shake0.0 flash0 parts0
+f43 p0:attack/H/mf5 p1:idle hp1000 stop0 shake0.0 flash0 parts0
+f44 p0:attack/H/mf6 p1:idle hp1000 stop0 shake0.0 flash0 parts0
+f45 p0:attack/H/mf7 p1:idle hp1000 stop0 shake0.0 flash0 parts0
+f46 p0:attack/H/mf8 p1:hitstun hp930 stop9 shake7.0 flash5 parts20
+f47 p0:attack/H/mf8 p1:hitstun hp930 stop8 shake6.2 flash5 parts20
+f48 p0:attack/H/mf8 p1:hitstun hp930 stop7 shake5.4 flash5 parts20
+f49 p0:attack/H/mf8 p1:hitstun hp930 stop6 shake4.6 flash5 parts19
+f50 p0:attack/H/mf8 p1:hitstun hp930 stop5 shake3.8 flash5 parts19
+f51 p0:attack/H/mf8 p1:hitstun hp930 stop4 shake3.0 flash5 parts19
+f52 p0:attack/H/mf8 p1:hitstun hp930 stop3 shake2.2 flash5 parts17
+f53 p0:attack/H/mf8 p1:hitstun hp930 stop2 shake1.4 flash5 parts12
+f54 p0:attack/H/mf8 p1:hitstun hp930 stop1 shake0.6 flash5 parts7
+f55 p0:attack/H/mf8 p1:hitstun hp930 stop0 shake0.0 flash5 parts6
+light f121 p0:attack/L1/mf3 p1:hitstun hp905 stop3 shake0.0 flash5 parts8
+blocked f197 p0:attack/H/mf8 p1:blockstun hp897 stop2 shake0.0 flash0 parts6
+throw vs blocking dummy [ 1000, 905, 'thrown', 1 ]
+meter before/after p0, p1 [ 0, 10.01, 6.370000000000001 ]
+ERR []
+===== a7
+kaito S2 kind teleport
+sora S2 kind counter
+ryo S2 kind rising
+raiken S2 kind teleport
+tobari S2 kind rising
+haru S2 kind rising
+shuzen S2 kind rush
+karasu S2 kind counter
+ERR []
+===== a8
+after pause {"screen":"fight","mode":"versus","paused":true,"fps":59,"tutorialStep":null}
+after resume {"screen":"fight","mode":"versus","paused":false,"fps":60,"tutorialStep":null}
+after hidden {"screen":"fight","mode":"versus","paused":true,"fps":60,"tutorialStep":null}
+frames advanced while paused 0
+portrait rects :0,410,156,434 tbtn-light:210,728,80,80 tbtn-heavy:304,732,72,72 tbtn-special:216,644,68,68 tbtn-block:308,646,66,66 tbtn-up:219,558,62,62 tbtn-super:310,556,64,64
+scroll [ 844, 844 ]
+portrait heavy tap: p1 hp 930 -> 930 stats {"hits":0,"blocks":0,"maxCombo":0,"supers":0,"specials":0,"throws":0,"dmg":0}
+landscape light tap after rotate: hits 0 -> 1
+time over [ 'roundEnd', 'time', 0, '1-0' ]
+draw by time [ 'roundEnd', 'time', -1, '1-0', 2 ]
+after KO {"screen":"fight","mode":"versus","paused":false,"fps":60,"tutorialStep":null} matchEnd
+results visible true REMATCH
+CHARACTERS
+MENU
+rematch -> {"screen":"fight","mode":"versus","paused":false,"fps":58,"tutorialStep":null} intro
+chars -> {"screen":"select","mode":"versus","paused":false,"fps":60,"tutorialStep":null}
+ls {"acc.renderScale":"2","acc.lastP1":"\"kaito\"","acc.stats":"{\"wins\":2,\"losses\":0,\"clears\":{},\"bestCombo\":1}","acc.tutorialDone":"true"}
+ERR []
+===== a9
+arcade taps to VS 2 {"screen":"vs","mode":"arcade","paused":false,"fps":60,"tutorialStep":null}
+fight 0 opp/stage/ai [ 0, 'karasu', 0, 'normal', 950, false ] phase matchEnd btns NEXT FIGHT →|QUIT
+fight 1 opp/stage/ai [ 1, 'tobari', 1, 'normal', 990, false ] phase matchEnd btns NEXT FIGHT →|QUIT
+fight 2 opp/stage/ai [ 2, 'haru', 2, 'normal', 1060, false ] phase matchEnd btns NEXT FIGHT →|QUIT
+fight 3 opp/stage/ai [ 3, 'raiken', 0, 'hard', 900, false ] phase matchEnd btns NEXT FIGHT →|QUIT
+ENDING ARCADE CLEAR|KAITO · ENDING||The whole rooftop district chants his name. He just wants a plate of dumplings.||SEE RESULTS
+fight 4 opp/stage/ai [ 4, 'shuzen', 1, 'hard', 1375, true ] phase matchEnd btns MENU|PLAY AGAIN
+title CHAMPION! ls {"wins":5,"losses":0,"clears":{"kaito":true},"bestCombo":1}
+lose btns RETRY|QUIT
+continue -> {"screen":"vs","mode":"arcade","paused":false,"fps":59,"tutorialStep":null} 0
+ERR []
+===== au
+before gesture ctxs 0
+after tap [ 1, 'running', 1 ]
+during fight osc count [ 'running', 35 ]
+muted ls [ '1', 'SOUND: OFF' ]
+osc while muted delta 0
+after reload mute btn 🔇
+ERR []
+===== fs
+fullscreen element true 
+after exit false
+info overflow [ 227, 227 ]
+ERR []
+===== d1
+focused ARCADE
+5-fight ladder + boss
+focused VERSUS CPU
+{"screen":"title","mode":null,"paused":false,"fps":59,"tutorialStep":null} firstRun true
+focused SKIP
+{"screen":"select","mode":"versus","paused":false,"fps":60,"tutorialStep":null}
+focused card SORA p1 sora
+after enter {"screen":"select","mode":"versus","paused":false,"fps":60,"tutorialStep":null} 2
+after enter2 {"screen":"vs","mode":"versus","paused":false,"fps":60,"tutorialStep":null}
+fight? {"screen":"fight","mode":"versus","paused":false,"fps":60,"tutorialStep":null} touch shown false
+p0 stats {"hits":0,"blocks":0,"maxCombo":0,"supers":0,"specials":0,"throws":0,"dmg":0}
+after crossover [ 958, -1, 782, 1 ]
+paused {"screen":"fight","mode":"versus","paused":true,"fps":60,"tutorialStep":null}
+esc again {"screen":"fight","mode":"versus","paused":false,"fps":60,"tutorialStep":null}
+results true
+after enter on results {"screen":"fight","mode":"versus","paused":false,"fps":60,"tutorialStep":null} intro
+ERR []
+===== p1
+scroll [ 844, 844, 390, 390 ]
+select overflow [ 844, 844, 830, 844 ]
+button sub-label font 12px
+ERR []
+===== ui
+title: all >=12px
+select: all >=12px
+vs: all >=12px
+fight: all >=12px
+pause: all >=12px
+movelist: all >=12px
+corner {"p0x":1560,"p1x":1498,"cam":{"x":1512.7179487179487,"zoom":0.8297872340425536},"stageW":0}
+ERR []
+===== ko
+natural {"ms":2448,"frames":147,"phase":"matchEnd","fps":60}
+natural {"ms":2516,"frames":151,"phase":"matchEnd","fps":60}
+tap {"ms":113302,"frames":6147,"phase":"matchEnd","fps":60}
+ERR []
+===== vic
+kaito [ 'victory', 'ko' ]
+sora [ 'victory', 'ko' ]
+ryo [ 'victory', 'ko' ]
+raiken [ 'victory', 'ko' ]
+tobari [ 'victory', 'ko' ]
+haru [ 'victory', 'ko' ]
+shuzen [ 'victory', 'ko' ]
+karasu [ 'victory', 'ko' ]
+ERR []
+===== hitch
+scale start 2
+after hitch 0 2
+after hitch 1 2
+after hitch 2 2
+after 15s steady [ 2, 60, '2' ]
+ERR []
+===== idle
+easy idle wins 0 /12 avg match s 54.7 {"JH":108,"L1":323,"L2":144,"H":5,"L3":21,"S":40,"X":14,"S2":7,"LH":4}
+normal idle wins 0 /12 avg match s 42.1 {"JH":11,"L1":177,"L2":107,"L3":73,"S":111,"S2":25,"H":18,"X":12,"JL":3,"LH":15}
+hard idle wins 0 /12 avg match s 41.0 {"JH":5,"H":8,"L1":106,"L2":88,"L3":85,"S2":38,"LH":33,"S":131,"X":12,"JL":1}
+boss idle wins 0 /12 avg match s 39.9 {"JH":6,"L1":106,"L2":92,"S":140,"L3":90,"S2":32,"LH":41,"X":13,"H":7,"JL":2}
+===== mash2
+easy {"raiken":[8,10],"kaito":[10,10],"haru":[10,10],"ryo":[10,10],"karasu":[7,10],"tobari":[0,10],"sora":[9,10],"shuzen":[0,10]} AI blocks/match 2.9 mash hits/match 19.4
+normal {"raiken":[0,10],"kaito":[1,10],"haru":[0,10],"ryo":[1,10],"karasu":[0,10],"tobari":[0,10],"sora":[0,10],"shuzen":[0,10]} AI blocks/match 6.6 mash hits/match 8.3

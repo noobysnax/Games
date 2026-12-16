@@ -1,0 +1,27 @@
+===== perf
+unthrottled kaito-sora {"frames":590,"avgFps":"59.3","low1":"30.0","maxParticles":33,"scale":2,"canvasW":1688}
+unthrottled shuzen-karasu {"frames":598,"avgFps":"60.0","low1":"59.5","maxParticles":0,"scale":2,"canvasW":1688}
+unthrottled raiken-tobari city {"frames":589,"avgFps":"59.1","low1":"30.0","maxParticles":26,"scale":2,"canvasW":1688}
+4x throttle kaito-sora {"frames":450,"avgFps":"45.8","low1":"12.0","maxParticles":13,"scale":1,"canvasW":844}
+4x throttle shuzen-karasu {"frames":524,"avgFps":"52.7","low1":"29.9","maxParticles":0,"scale":1,"canvasW":844}
+mem run 0 {"frames":595,"avgFps":"60.0","low1":"59.5","maxParticles":17,"scale":1.25,"canvasW":1055}
+mem run 1 {"frames":597,"avgFps":"60.0","low1":"59.5","maxParticles":15,"scale":2,"canvasW":1688}
+mem run 2 {"frames":595,"avgFps":"59.9","low1":"59.5","maxParticles":0,"scale":2,"canvasW":1688}
+heap MB 10.00 10.00 10.00
+ERR []
+===== perf2
+dsf 2 unthrottled {"n":302,"med":"0.70","p95":"1.20","canvas":[1688,780]}
+dsf 2 4x {"n":234,"med":"3.00","p95":"6.40","canvas":[1055,488]}
+dsf 2 heap MB before/after 3 matches 2.73 3.02
+dsf 1.5 unthrottled {"n":302,"med":"0.70","p95":"1.30","canvas":[1266,585]}
+dsf 1.5 4x {"n":250,"med":"2.90","p95":"5.70","canvas":[1055,488]}
+dsf 1.5 heap MB before/after 3 matches 2.79 2.83
+ERR []
+===== session
+m1 results after 6.9 s wall YOU LOSE heap 2.85
+m2 rematch results after 7.2 s wall YOU LOSE heap 3.05
+p1 now tobari
+m3 char change results after 8.1 s wall YOU LOSE heap 3.17
+heap MB start 2.35 end 3.17
+KO->results ms 5447
+ERR []

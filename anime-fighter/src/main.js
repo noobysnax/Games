@@ -521,14 +521,14 @@ function maybeTutorial(fn) {
   openModal('firstRun');
 }
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-act]');
+  const b = e.target.closest?.('[data-act]');
   if (!b) return;
   audio.unlockAudio();
   const a = ACTIONS[b.dataset.act];
   if (a) { if (!['back', 'confirm'].includes(b.dataset.act)) audio.play('ui'); a(); }
 });
 // Make every pointerdown on a button feel immediate
-document.addEventListener('pointerdown', e => { audio.unlockAudio(); const b = e.target.closest('.btn,.card'); if (b) { b.classList.add('pressed'); setTimeout(() => b.classList.remove('pressed'), 120); } });
+document.addEventListener('pointerdown', e => { audio.unlockAudio(); const b = e.target.closest?.('.btn,.card'); if (b) { b.classList.add('pressed'); setTimeout(() => b.classList.remove('pressed'), 120); } });
 
 // ---------------- keyboard menu navigation ----------------
 function focusables() {

@@ -1,0 +1,35 @@
+== seed 1
+mash        easy: 25/40 (71.1s)  |  normal: 7/40 (65.8s)  |  hard: 2/40 (59.6s)
+mashAll     easy: 40/40 (62.0s)  |  normal: 18/40 (80.4s)  |  hard: 1/40 (71.3s)
+structured  easy: 40/40 (53.8s)  |  normal: 31/40 (85.9s)  |  hard: 15/40 (91.5s)
+AI hard vs easy: 40/40
+AI normal vs easy: 40/40
+AI hard vs normal: 36/40
+== seed 2
+mash        easy: 25/40 (73.3s)  |  normal: 7/40 (70.8s)  |  hard: 1/40 (59.4s)
+mashAll     easy: 38/40 (63.2s)  |  normal: 11/40 (84.1s)  |  hard: 2/40 (68.1s)
+structured  easy: 40/40 (50.8s)  |  normal: 31/40 (88.2s)  |  hard: 20/40 (85.7s)
+AI hard vs easy: 40/40
+AI normal vs easy: 40/40
+AI hard vs normal: 36/40
+== seed 1000
+mash        easy: 28/40 (73.1s)  |  normal: 5/40 (68.6s)  |  hard: 2/40 (59.8s)
+mashAll     easy: 40/40 (63.1s)  |  normal: 11/40 (79.2s)  |  hard: 0/40 (72.3s)
+structured  easy: 40/40 (53.7s)  |  normal: 33/40 (84.4s)  |  hard: 18/40 (86.9s)
+AI hard vs easy: 40/40
+AI normal vs easy: 40/40
+AI hard vs normal: 36/40
+== seed 77777
+mash        easy: 25/40 (76.6s)  |  normal: 4/40 (69.9s)  |  hard: 3/40 (59.5s)
+mashAll     easy: 40/40 (62.7s)  |  normal: 10/40 (80.3s)  |  hard: 3/40 (69.2s)
+structured  easy: 40/40 (52.1s)  |  normal: 29/40 (85.5s)  |  hard: 18/40 (96.0s)
+AI hard vs easy: 40/40
+AI normal vs easy: 40/40
+AI hard vs normal: 36/40
+== seed 31337
+mash        easy: 24/40 (73.9s)  |  normal: 3/40 (69.9s)  |  hard: 2/40 (61.7s)
+mashAll     easy: 39/40 (64.7s)  |  normal: 13/40 (80.1s)  |  hard: 3/40 (70.1s)
+structured  easy: 40/40 (54.0s)  |  normal: 31/40 (82.5s)  |  hard: 18/40 (98.9s)
+AI hard vs easy: 40/40
+AI normal vs easy: 40/40
+AI hard vs normal: 36/40
