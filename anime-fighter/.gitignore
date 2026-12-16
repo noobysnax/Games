@@ -1,1 +1,4 @@
 test/shots/
+judge/round*/**/*.png
+judge/round*/**/*.jpg
+judge/round*/**/*.webm

@@ -1,0 +1,14 @@
+import { chromium, URL0, errors, watch, sleep, shot } from './lib.mjs';
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+const page = await ctx.newPage(); watch(page, 'FS');
+await page.goto(URL0); await sleep(300);
+await page.tap('#fsBtn'); await sleep(500);
+console.log('fullscreen element', await page.evaluate(() => !!document.fullscreenElement), await page.evaluate(() => document.querySelector('#toast').innerText));
+await page.tap('#fsBtn'); await sleep(400);
+console.log('after exit', await page.evaluate(() => !!document.fullscreenElement));
+await page.evaluate(() => localStorage.setItem('acc.tutorialDone','true'));
+await page.tap('[data-act="versus"]'); await sleep(200);
+await page.screenshot({ path: '/home/user/Games/anime-fighter/judge/round1/L47-select-info-clipped.png' });
+console.log('info overflow', await page.evaluate(() => { const i = document.querySelector('#info'); return [i.scrollHeight, i.clientHeight]; }));
+await browser.close(); console.log('ERR', errors);
