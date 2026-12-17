@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trash Tongue</title>
+<meta name="claude:search" content="Trash Tongue is a roast-battle game for learning Spanish, French, German, Italian, Portuguese or Japanese: you climb a ladder of ten opponents by talking trash to them in the language, and an AI judge scores your grammar, slang and burn, corrects you in red pen and fires back. It looks like a photocopied fight-night flyer with ransom-note names, hand-inked portraits and tape. Includes a slang Burn Book with drills, a shop of power-ups, and achievements.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;600;800&family=Permanent+Marker&family=Abril+Fatface&family=Noto+Sans+JP:wght@500;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="wobble"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter>
+    <filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="1" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/></filter>
+    <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.25" fill="#141110" opacity=".35"/></pattern>
+    <pattern id="dotsL" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="1" fill="#fff" opacity=".45"/></pattern>
+  </defs>
+</svg>
+
+<header id="bar" hidden>
+  <button class="logo" id="logoBtn" aria-label="Back to the ladder">Trash<br>Tongue</button>
+  <div class="who">
+    <button class="pass" id="barLang" title="Switch language"></button>
+    <div class="lvl"><b id="barRank"></b><span id="barLvl"></span><i class="xp"><i id="barXp"></i></i></div>
+  </div>
+  <div class="clout" title="Clout"><span>Clout</span><b id="barClout">0</b></div>
+  <nav>
+    <button data-go="ladder">Ladder</button>
+    <button data-go="book">Burn Book</button>
+    <button data-go="shop">The Plug</button>
+    <button data-go="sheet">Rap Sheet</button>
+    <button id="muteBtn" class="mute" aria-label="Toggle sound">Sound on</button>
+    <claude-share></claude-share>
+  </nav>
+</header>
+
+<main id="app">
+  <section id="title" class="screen"></section>
+  <section id="ladder" class="screen" hidden></section>
+  <section id="battle" class="screen" hidden></section>
+  <section id="book" class="screen" hidden></section>
+  <section id="shop" class="screen" hidden></section>
+  <section id="sheet" class="screen" hidden></section>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="fx" aria-hidden="true"></div>
+
+<script src="data.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
