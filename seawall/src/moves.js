@@ -76,8 +76,8 @@ export const moves = {
     // move, walls, then floor
     if (!w.gnd) V.y -= 10.6 * dt; const y0 = P.y; P.addScaledVector(V, dt);
     for (const y of [0.62, 1.0, 1.45]) col.sphere(P.x, P.y + y, P.z, K.r, (d, x, yy, z) => { if (yy > 0.7) return; if (yy < -0.7) { if (V.y > 0) V.y = 0; return; } const l = Math.hypot(x, z) || 1; x /= l; z /= l; P.x += x * d; P.z += z * d; const vn = V.x * x + V.z * z; if (vn < 0) { V.x -= x * vn; V.z -= z * vn; } });
-    const up = w.gnd ? K.step : 0.3, hit = col.ray(P.x, Math.max(P.y, y0) + up, P.z, 0, -1, 0, up + Math.max(0, y0 - P.y) + (w.gnd ? 0.42 : 0.02), h1), flat = hit && (h1.n.y > 0.62 || h1.surf === SURF.STAIRS);
-    if (hit && flat && V.y <= 0.1) {
+    const up = w.gnd ? K.step : 0.52, hit = col.ray(P.x, Math.max(P.y, y0) + up, P.z, 0, -1, 0, up + Math.max(0, y0 - P.y) + (w.gnd ? 0.42 : 0.02), h1), flat = hit && (h1.n.y > 0.62 || h1.surf === SURF.STAIRS);
+    if (hit && flat && (V.dot(h1.n) <= 0.1 || h1.p.y > P.y + 0.03)) {
       if (!w.gnd) { const v = -V.y; w.gnd = true; if (v > K.fall) { P.copy(h1.p); return this.bail('Long way down', v); } this.emit('step', { v, land: true }); if (v > 5) { V.x *= 0.6; V.z *= 0.6; w.crouch = 1; } }
       V.y = 0; const dy = h1.p.y - P.y; P.y = h1.p.y; this.visOff.y -= clamp(dy - (w.last || 0), -0.4, 0.4) * (Math.abs(dy) > 0.05 ? 0.9 : 0); w.air = 0; this.surf = w.surf = h1.surf; w.jumped = false;
       if (h1.n.y > 0.8 && P.y > -0.3 && (this.safeT += dt) > 0.6) { this.safeT = 0; this.safe.p.copy(P); this.safe.yaw = Math.atan2(-F.x, -F.z); }

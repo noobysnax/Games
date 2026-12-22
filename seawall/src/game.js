@@ -1,9 +1,8 @@
 // Lines, points, gaps and challenges. Pure logic: it only listens to physics events.
-import { GAPS } from './map.js';
 import { GRINDS } from './tricks.js';
 const LINE_T = 2.1, inBox = (p, b) => p && p.x >= b[0] && p.x <= b[2] && p.z >= b[1] && p.z <= b[3];
 export class Score {
-  constructor(B, say) { this.gaps = GAPS(B); this.say = say; this.total = 0; this.reset(); this.best = 0; }
+  constructor(B, say) { this.gaps = B.gaps; this.say = say; this.total = 0; this.reset(); this.best = 0; }
   reset() { this.items = []; this.base = 0; this.timer = 0; this.airs = []; this.grabs = []; this.live = null; this.counts = {}; }
   get mult() { return Math.max(1, this.items.length); }
   add(name, pts, meta = {}) { const n = (this.counts[name] = (this.counts[name] || 0) + 1), p = Math.round(pts / Math.sqrt(n) / 10) * 10; this.items.push({ name, pts: p }); this.base += p; this.timer = LINE_T; this.say('trick', { name, pts: p, ...meta }); }
@@ -53,16 +52,36 @@ export const CHALLENGES = [
   { id: 'k2', spot: 'park', name: 'Spine transfer', text: 'Go up one side of the spine and down the other', on: (t, d) => t === 'gap' && d.id === 'spine' },
   { id: 'k3', spot: 'park', name: 'Five-piece', text: 'Bank a line of five tricks', on: (t, d) => t === 'bank' && d.n >= 5 },
   { id: 'o1', spot: 'pool', name: 'Tile work', text: 'Grind the pool coping', on: (t, d) => t === 'ground' && d.rail.name === 'Pool coping' && d.dist > 1 },
-  { id: 'o2', spot: 'pool', name: 'Out the deep end', text: 'Air 0.8 m above the pool lip', on: (t, d, m, s) => t === 'landed' && d.e.vert && d.e.above > 0.8 && s.P.y < 0.5 && s.P.x < -14 },
-  { id: 'v1', spot: 'vert', name: 'Two metres up', text: 'Get 2 m above the vert coping', on: (t, d, m, s) => t === 'landed' && d.e.vert && d.e.above > 2 && s.P.x > 48 && s.P.z > 25 },
+  { id: 'o2', spot: 'pool', name: 'Out the deep end', text: 'Air 0.8 m above the pool lip', on: (t, d, m, s) => t === 'landed' && d.e.vert && d.e.above > 0.8 && s.map === 'pier' && s.P.y < 0.5 && s.P.x < -14 },
+  { id: 'v1', spot: 'vert', name: 'Two metres up', text: 'Get 2 m above the vert coping', on: (t, d, m, s) => t === 'landed' && d.e.vert && d.e.above > 2 && s.map === 'pier' && s.P.x > 48 && s.P.z > 25 },
   { id: 'v2', spot: 'vert', name: 'Five-forty', text: 'Land a 540 on the vert ramp', on: (t, d) => t === 'landed' && d.e.vert && d.spin >= 3 },
   { id: 'v3', spot: 'vert', name: 'Upside down', text: 'Land a front flip or back flip', on: (t, d) => t === 'landed' && d.bodies.length },
   { id: 'm1', spot: 'mega', name: 'Send it', text: 'Clear the gap on The Launch', on: (t, d) => t === 'gap' && d.id === 'launch' },
   { id: 'm2', spot: 'mega', name: 'Send it with style', text: 'Clear The Launch with a flip or a 360', on: (t, d) => t === 'gap' && d.id === 'launch' && (d.flips.length || d.spin >= 2) },
-  { id: 'h1', spot: 'hill', name: 'Speed check', text: 'Hit 45 km/h on Signal Hill', on: (t, d, m, s) => t === 'tick' && s.P.x < -46 && s.speed * 3.6 > 45 && s.mode === 'ground' },
+  { id: 'h1', spot: 'hill', name: 'Speed check', text: 'Hit 45 km/h on Signal Hill', on: (t, d, m, s) => t === 'tick' && s.map === 'pier' && s.P.x < -46 && s.speed * 3.6 > 45 && s.mode === 'ground' },
   { id: 'h2', spot: 'hill', name: 'Curb your speed', text: 'Grind 12 m of the Signal Hill curb', on: (t, d) => t === 'ground' && d.rail.name === 'Signal Hill curb' && d.dist > 12 },
   { id: 'x1', spot: 'park', name: 'Ten thousand', text: 'Bank a 10,000 point line', on: (t, d) => t === 'bank' && d.pts >= 10000 },
   { id: 'x2', spot: 'court', name: 'Tre', text: 'Land a clean 360 Flip anywhere', on: (t, d) => t === 'landed' && F(d, '360 Flip') && d.e.clean },
+  { id: 'l1', spot: 'lib', name: 'Overdue book', text: 'Clear all 16 stairs at The Library', on: (t, d) => t === 'gap' && d.id === 'l16' },
+  { id: 'l2', spot: 'lib', name: 'Loud in the library', text: 'Land a flip down the 16', on: (t, d) => t === 'gap' && d.id === 'l16' && d.flips.length },
+  { id: 'l3', spot: 'lib', name: 'Shelf life', text: 'Grind 4 m of the Library hubba', on: (t, d) => t === 'ground' && d.rail.name === 'Library hubba' && d.dist > 4 },
+  { id: 'n1', spot: 'long', name: 'Two at once', text: 'Clear two of the Long Steps in one ollie', on: (t, d) => t === 'gap' && d.id === 'l2' },
+  { id: 'n2', spot: 'long', name: 'All three', text: 'Clear every one of the Long Steps in one go', on: (t, d) => t === 'gap' && d.id === 'l5' },
+  { id: 'g1', spot: 'gym', name: 'Handrail class', text: 'Grind 3 m of either Gym 14 rail', on: (t, d) => t === 'ground' && d.rail.name === 'Gym 14' && d.dist > 3 },
+  { id: 'g2', spot: 'gym', name: 'Upside down board', text: 'Darkslide any rail or ledge', on: (t, d) => t === 'ground' && /Darkslide/.test(d.name) },
+  { id: 'q1', spot: 'quad', name: 'Covered walk', text: 'Grind 6 m of the covered walk ledge', on: (t, d) => t === 'ground' && d.rail.name === 'Covered walk ledge' && d.dist > 6 },
+  { id: 'q2', spot: 'quad', name: 'Mind the bar', text: 'Hippie jump over a rail', on: (t) => t === 'hippied' },
+  { id: 'a1', spot: 'amph', name: 'Front row', text: 'Drop the whole Amphitheatre', on: (t, d) => t === 'gap' && d.id === 'amph' },
+  { id: 'b1', spot: 'basin', name: 'Pool party', text: 'Grind 3 m of the Basin coping', on: (t, d) => t === 'ground' && d.rail.name === 'Basin coping' && d.dist > 3 },
+  { id: 'b2', spot: 'basin', name: 'On your hands', text: 'Hold a handplant for a second', on: (t, d) => t === 'planted' && /plant/i.test(d.name) && d.t >= 1 },
+  { id: 's1', spot: 'spill', name: 'Flood warning', text: 'Hit 50 km/h in the canal', on: (t, d, m, s) => t === 'tick' && s.map === 'works' && s.speed * 3.6 > 50 && s.mode === 'ground' },
+  { id: 's2', spot: 'canal', name: 'Drum gap', text: 'Clear the canal kicker gap', on: (t, d) => t === 'gap' && d.id === 'drum' },
+  { id: 's3', spot: 'canal', name: 'Off the bridge', text: 'Ollie from the bridge to the canal floor', on: (t, d) => t === 'gap' && d.id === 'bridge' },
+  { id: 'w1', spot: 'ware', name: 'Night shift', text: 'Grind 3 m of a warehouse ledge', on: (t, d) => t === 'ground' && d.rail.name === 'Warehouse ledge' && d.dist > 3 },
+  { id: 'w2', spot: 'ware', name: 'Turn it around', text: 'Three reverts in one line', on: (t, d, m) => { if (t === 'bank' || t === 'lost') m.n = 0; if (t === 'reverted') m.n = (m.n || 0) + 1; return m.n >= 3; } },
+  { id: 'e1', spot: 'dock', name: 'Special delivery', text: 'Jump clean over the flatbed', on: (t, d) => t === 'gap' && d.id === 'flat' },
+  { id: 'e2', spot: 'cont', name: 'Stacked', text: 'Hop between the containers', on: (t, d) => t === 'gap' && d.id === 'boxes' },
+  { id: 'e3', spot: 'hill', name: 'Free ride', text: 'Hold on to a car for 4 seconds', on: (t, d) => t === 'skitched' && d.t >= 4 },
   { id: 'x3', spot: 'mega', name: 'Hall of pain', text: 'Take a slam at 12 m/s or more', on: (t, d) => t === 'slam' && d.v >= 12 },
 ];
 export class Challenges {

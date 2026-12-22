@@ -15,7 +15,7 @@ const KEYS = [[-170, 13.4], [-160, 13.4], [-86, 5.12], [-62, 5.12], [14, 0.0], [
 const lin = (z) => { if (z <= KEYS[0][0]) return KEYS[0][1]; for (let i = 0; i < KEYS.length - 1; i++) { const [a, ya] = KEYS[i], [b, yb] = KEYS[i + 1]; if (z <= b) return ya + (yb - ya) * (z - a) / (b - a); } return 0; };
 export const hillY = (z) => { let s = 0; for (let i = -6; i <= 6; i++) s += lin(z + i); return s / 13; };
 
-export function buildMap() {
+export function buildPier() {
   const B = new Builder(), U = 5, P = 2.4;
 
   // ---------- ground plates ----------
@@ -206,25 +206,27 @@ export function buildMap() {
     riders: [{ kind: 'ramp', p: [35, 0, 33], yaw: -Math.PI / 2, axis: 'x', half: 4.4 }, { kind: 'ramp', p: [54.4, 3.7, 36], yaw: -Math.PI / 2, axis: 'x', half: 6 }, { kind: 'loop', y: 2.4, v: 5, pts: [[-21, -36], [21, -36], [21, -17], [9, -14], [9, -3.5], [-21, -3.5]] }],
     guard: { pts: [[-20, -79], [20, -79], [20, -57], [-20, -57]], zone: [-45, -91, 45, -42], y: 5, patience: 26 },
   };
-  B.spots = SPOTS(B);
+  B.spots = PIER_SPOTS(B);
+  B.races = [{ id: 'bomb', name: 'Signal Hill Bomb', text: 'Top of the hill to the harbor, through traffic', p: V(-59.5, 12.84, -156), yaw: Math.PI, gates: [[-60.4, -110, 4.5], [-61.5, -66, 4.5], [-60, -24, 4.5], [-60.5, 20, 4.5], [-60, 56, 4.5]], par: [23, 27, 34] }, { id: 'court', name: 'Courthouse to Sea', text: 'Three levels, any way you can', p: V(0, 5, -74), yaw: Math.PI, gates: [[3, -43, 3], [0, -14, 5], [-3, 3, 5], [5, 40, 5], [-10, 68, 5]], par: [18.5, 23, 31] }, { id: 'loop', name: 'Park Circuit', text: 'Two laps around the park', p: V(20, 0, 15), yaw: Math.PI / 2, laps: 2, gates: [[2, 13], [-12, 28], [-9, 53], [12, 54], [24, 36], [20, 15]], par: [32, 38, 50] }];
+  B.meat = [{ id: 'mcourt', name: 'Jury duty', text: 'Get wrecked on the Courthouse stairs', p: V(3, 5, -74), yaw: Math.PI, goal: 9000 }, { id: 'mmega', name: 'Off The Launch', text: 'Miss the landing of the mega ramp', p: V(61, 15, -88), yaw: Math.PI, goal: 20000 }];
   return B;
 }
 const qzero = (B) => B.megaQ - 7;
 
 // heading is a yaw where 0 looks to -Z and PI looks to +Z (toward the sea)
-const SPOTS = (B) => [
-  { id: 'court', name: 'Courthouse 14', blurb: 'Big stairs, hubbas, handrail', p: V(0, 5, -74), yaw: Math.PI },
-  { id: 'plaza', name: 'Harbor Plaza', blurb: 'Granite ledges and pads', p: V(-10, 2.4, -33), yaw: Math.PI },
-  { id: 'park', name: 'Seawall Park', blurb: 'Banks, funbox, quarters', p: V(-3, 2.4, -3), yaw: Math.PI },
-  { id: 'pool', name: 'The Kidney', blurb: 'Tiled pool with real coping', p: V(-28, 0, 19), yaw: Math.PI },
-  { id: 'mini', name: 'Mini ramp', blurb: 'Learn to pump and air', p: V(35, 0, 33), yaw: -Math.PI / 2 },
-  { id: 'vert', name: 'Vert ramp', blurb: 'Hold the stick up, go huge', p: V(56.5, 3.7, 36).setX(61 - 5.7 - 0.9), yaw: -Math.PI / 2 },
-  { id: 'mega', name: 'The Launch', blurb: '15 m roll-in, 11 m gap', p: V(61, 15, -88), yaw: Math.PI },
-  { id: 'hill', name: 'Signal Hill', blurb: '230 m downhill bomb', p: V(-59.5, 12.84, -156), yaw: Math.PI },
+export const PIER_SPOTS = (B) => [
+  { id: 'court', name: 'Courthouse 14', blurb: 'Big stairs, hubbas, handrail', p: V(0, 5, -74), yaw: Math.PI, r: 26, c: [0, -44] },
+  { id: 'plaza', name: 'Harbor Plaza', blurb: 'Granite ledges and pads', p: V(-10, 2.4, -33), yaw: Math.PI, r: 24, c: [0, -16] },
+  { id: 'park', name: 'Seawall Park', blurb: 'Banks, funbox, quarters', p: V(-3, 2.4, -3), yaw: Math.PI, r: 30, c: [2, 34] },
+  { id: 'pool', name: 'The Kidney', blurb: 'Tiled pool with real coping', p: V(-28, 0, 19), yaw: Math.PI, r: 13, c: [-28, 32] },
+  { id: 'mini', name: 'Mini ramp', blurb: 'Learn to pump and air', p: V(35, 0, 33), yaw: -Math.PI / 2, r: 9, c: [35, 33] },
+  { id: 'vert', name: 'Vert ramp', blurb: 'Hold the stick up, go huge', p: V(56.5, 3.7, 36).setX(61 - 5.7 - 0.9), yaw: -Math.PI / 2, r: 12, c: [61, 36] },
+  { id: 'mega', name: 'The Launch', blurb: '15 m roll-in, 11 m gap', p: V(61, 15, -88), yaw: Math.PI, r: 55, c: [61, -45] },
+  { id: 'hill', name: 'Signal Hill', blurb: '230 m downhill bomb', p: V(-59.5, 12.84, -156), yaw: Math.PI, r: 100, c: [-59, -40] },
 ];
 
 // Named gaps: leave the ground in A, touch down in B
-export const GAPS = (B) => [
+export const PIER_GAPS = (B) => [
   { id: 'c14', name: 'Courthouse 14', pts: 1400, a: [-6, -50, 6, -41.5], b: [-6, -37.4, 6, -22] },
   { id: 'dbl', name: 'Double set', pts: 1200, a: [23.5, -48, 30.5, -41.5], b: [23.5, -35, 30.5, -22] },
   { id: 'h12', name: 'Harbor 12', pts: 1100, a: [9, -5, 20, 2.4], b: [9, 5.8, 20, 18] },

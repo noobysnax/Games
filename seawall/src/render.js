@@ -53,9 +53,9 @@ export class Gfx {
   }
   // layers: 0 scenery, 1 casts static shadow, 2 skater, 3 foliage (own alpha-tested depth)
   bakeStatic() {
-    const S = G.uSunD.value, c = this.sCam, ctr = new THREE.Vector3(1, 0, -44); c.position.copy(ctr).addScaledVector(S, 220); c.up.set(0, 0, 1); c.lookAt(ctr); c.updateMatrixWorld();
+    const S = G.uSunD.value, c = this.sCam, [bx0, bz0, bx1, bz1] = this.bounds, ctr = new THREE.Vector3((bx0 + bx1) / 2, 0, (bz0 + bz1) / 2); c.position.copy(ctr).addScaledVector(S, 220); c.up.set(0, 0, 1); c.lookAt(ctr); c.updateMatrixWorld();
     const inv = c.matrixWorldInverse.copy(c.matrixWorld).invert(), p = new THREE.Vector3(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
-    for (const x of [-73, 76]) for (const z of [-165, 78]) for (const y of [-3, 8]) { p.set(x, y, z).applyMatrix4(inv); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+    for (const x of [bx0, bx1]) for (const z of [bz0, bz1]) for (const y of [-3, this.topY || 8]) { p.set(x, y, z).applyMatrix4(inv); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
     Object.assign(c, { left: x0, right: x1, bottom: y0, top: y1, near: Math.max(1, -z1 - 90), far: -z0 + 5 }); c.updateProjectionMatrix(); G.uSM.value.multiplyMatrices(this.bias, c.projectionMatrix).multiply(c.matrixWorldInverse);
     const s = this.scene; this.r.setRenderTarget(this.sRT); this.r.clear(); this.r.autoClear = false; c.layers.set(1); s.overrideMaterial = this.depthMat; this.r.render(s, c); s.overrideMaterial = null;
     c.layers.set(3); this.swapFoliage(true); this.r.render(s, c); this.swapFoliage(false); this.r.autoClear = true; this.r.setRenderTarget(null);
@@ -65,19 +65,20 @@ export class Gfx {
     const c = this.dCam, S = G.uSunD.value; c.position.copy(focus).addScaledVector(S, 12); c.up.set(0, 0, 1); c.lookAt(focus); c.updateMatrixWorld(); c.updateProjectionMatrix(); c.matrixWorldInverse.copy(c.matrixWorld).invert(); G.uDM.value.multiplyMatrices(this.bias, c.projectionMatrix).multiply(c.matrixWorldInverse); c.layers.set(2);
     const s = this.scene; this.r.setRenderTarget(this.dRT); this.r.clear(); s.overrideMaterial = this.depthMat; this.r.render(s, c); s.overrideMaterial = null; this.r.setRenderTarget(null);
   }
+  setBounds(B) { const [x0, z0, x1, z1] = this.bounds = B.bounds; this.topY = B.sea ? 8 : 14; if (B.sea) G.uAORect.value.set(-92, -172, 1 / 188, 1 / 254); else G.uAORect.value.set(x0 - 2, z0 - 2, 1 / (x1 - x0 + 4), 1 / (z1 - z0 + 4)); }
   // Top-down height map, then horizon-based occlusion and lamp pools from it
   bakeAO(lamps) {
-    const n = this.tier.ao, [x0, z0, sx, sz] = G.uAORect.value.toArray(), W = 1 / sx, H = 1 / sz, o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
+    const n = this.tier.ao, [x0, z0, sx, sz] = G.uAORect.value.toArray(), W = 1 / sx, H = 1 / sz, before = G.uAO.value, o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
     const h = new THREE.WebGLRenderTarget(n, n, { ...o, type: this.r.extensions.has('EXT_color_buffer_float') ? THREE.FloatType : THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), out = new THREE.WebGLRenderTarget(n, n, { ...o, depthBuffer: false });
     const c = new THREE.OrthographicCamera(-W / 2, W / 2, H / 2, -H / 2, 1, 200); c.position.set(x0 + W / 2, 120, z0 + H / 2); c.up.set(0, 0, -1); c.lookAt(c.position.x, 0, c.position.z); c.updateMatrixWorld(); c.layers.set(1);
     const hm = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'varying float vY; void main(){ vec4 p = vec4(position,1.);\n#ifdef USE_INSTANCING\n p = instanceMatrix * p;\n#endif\n p = modelMatrix * p; vY = p.y; gl_Position = projectionMatrix * viewMatrix * p; }', fragmentShader: 'varying float vY; void main(){ gl_FragColor = vec4(vY, 0., 0., 1.); }' });
     const s = this.scene, bg = this.r.getClearColor(new THREE.Color()).clone(); s.overrideMaterial = hm; this.r.setRenderTarget(h); this.r.setClearColor(0x000000, 1); this.r.render(s, c); s.overrideMaterial = null; this.r.setClearColor(bg, 1);
     const L = lamps.slice(0, 40).map((l) => new THREE.Vector4(l.x + l.dx, l.y, l.z + l.dz, 1)); while (L.length < 40) L.push(new THREE.Vector4());
-    this.full(new THREE.ShaderMaterial({ uniforms: { t: { value: h.texture }, m: { value: new THREE.Vector4(x0, z0, W, H) }, L: { value: L } }, vertexShader: FV, fragmentShader: /* glsl */`
+    const am = new THREE.ShaderMaterial({ uniforms: { t: { value: h.texture }, m: { value: new THREE.Vector4(x0, z0, W, H) }, L: { value: L } }, vertexShader: FV, fragmentShader: /* glsl */`
       precision highp float; varying vec2 vUv; uniform sampler2D t; uniform vec4 m; uniform vec4 L[40]; float H(vec2 u){ return texture2D(t, vec2(u.x, 1. - u.y)).r; } float hh(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       void main(){ vec2 w = m.xy + vUv * m.zw; float h0 = H(vUv); float a = 0., j = 0.; for (int i = 0; i < 12; i++) { float an = (float(i) + j) / 12. * 6.2831853; vec2 d = vec2(cos(an), sin(an)); float hz = 0.; float r = .13; for (int k = 0; k < 9; k++) { float dh = H(vUv + d * r / m.zw) - h0; if (dh > .015) { float s = dh / sqrt(dh * dh + r * r); hz = max(hz, s * (1. - smoothstep(2., 7., r) * .75)); } r *= 1.6; } a += hz; }
-        float ao = clamp(1. - a / 12. * .95, 0., 1.); float l = 0.; for (int i = 0; i < 40; i++) if (L[i].w > .5) { vec3 v = vec3(L[i].x, L[i].y + 5.2, L[i].z) - vec3(w.x, h0, w.y); float d2 = dot(v, v); l += max(v.y, 0.) / sqrt(d2) * 26. / (d2 + 6.) * smoothstep(400., 60., d2); } l = 1.25 * l / (l + .8); gl_FragColor = vec4(h0, ao * ao * .4 + ao * .6, l, 1.); }` }), out);
-    h.dispose(); hm.dispose(); G.uAO.value = out.texture;
+        float ao = clamp(1. - a / 12. * .95, 0., 1.); float l = 0.; for (int i = 0; i < 40; i++) if (L[i].w > .5) { vec3 v = vec3(L[i].x, L[i].y + 5.2, L[i].z) - vec3(w.x, h0, w.y); float d2 = dot(v, v); l += max(v.y, 0.) / sqrt(d2) * 26. / (d2 + 6.) * smoothstep(400., 60., d2); } l = 1.25 * l / (l + .8); gl_FragColor = vec4(h0, ao * ao * .4 + ao * .6, l, 1.); }` }); this.full(am, out); am.dispose();
+    h.dispose(); hm.dispose(); G.uAO.value = out.texture; if (this.aoRT) this.aoRT.dispose(); this.aoRT = out; void before;
   }
   full(mat, target) { this.fs = this.fs || new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.fc = this.fc || new THREE.Camera(); this.fs.frustumCulled = false; mat.depthTest = mat.depthWrite = false; this.fs.material = mat; this.r.setRenderTarget(target); this.r.render(this.fs, this.fc); this.r.setRenderTarget(null); }
 

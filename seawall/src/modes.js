@@ -1,0 +1,91 @@
+// Career: races, games of S.K.A.T.E., contests, Hall of Meat, Own the Spot and your board company.
+import * as THREE from 'three';
+import { FLIPS } from './tricks.js';
+import { newHit } from './collide.js';
+import { SURF } from './collide.js';
+const V3 = THREE.Vector3, clamp = (x, a, b) => x < a ? a : x > b ? b : x, h = newHit(), t1 = new V3(), t2 = new V3(), fmt = (n) => Math.round(n).toLocaleString();
+export const RANKS = [[0, 'Unknown'], [500, 'Shop flow'], [2500, 'Local name'], [8000, 'Amateur'], [25000, 'Pro'], [80000, 'Team owner'], [250000, 'Legend']];
+export const rankOf = (n) => { let i = 0; while (i < RANKS.length - 1 && n >= RANKS[i + 1][0]) i++; return i; };
+export const RIVALS = [
+  { id: 'mara', name: 'Mara', text: 'Clean basics. Misses the hard ones', skill: 0.62, look: { top: '#3f8f94', pants: '#e0d6c0', shoes: '#23282c', sole: '#efe9da', skin: '#9a6a48', hat: '#e9b949', hair: '#17120f' }, hat: 'beanie' },
+  { id: 'dex', name: 'Dex', text: 'Has every flat trick', skill: 0.78, look: { top: '#e9e3d4', pants: '#23344a', shoes: '#b54a34', sole: '#efe9da', skin: '#e0b592', hat: '#23484e', hair: '#8c3b1c' }, hat: 'cap' },
+  { id: 'oki', name: 'Oki', text: 'Almost never misses', skill: 0.92, look: { top: '#4b3d63', pants: '#4f4a42', shoes: '#efe9da', sole: '#c9a45c', skin: '#c68f66', hat: '#d9583c', hair: '#4a2f1c' }, hat: 'helmet' },
+];
+export const CONTESTS = [{ id: 'am', name: 'Harbor Am', text: '60 seconds. Beat three locals', beat: [2500, 5000, 9000] }, { id: 'pro', name: 'City Pro', text: '60 seconds against sponsored riders', beat: [12000, 22000, 36000] }, { id: 'open', name: 'Seawall Open', text: '60 seconds against the best there are', beat: [45000, 75000, 120000] }];
+export const FLAT = { pier: [-11, 2.4, -34], campus: [-1, 3, -16], works: [-24, 4, 20], lot: [0, 0, -26] };
+export const OWN = { own: 4000, kill: 20000 };
+// what a rival can be asked to do on flat, easy to hard
+const SET = [['ollie', 0.02], ['shove', 0.08], ['kickflip', 0.12], ['heelflip', 0.14], ['fsshove', 0.12], ['varial', 0.2], ['varheel', 0.26], ['shove360', 0.24], ['hardflip', 0.32], ['inward', 0.32], ['tre', 0.36], ['laser', 0.42]].filter(([k]) => FLIPS[k] || k === 'ollie');
+const NAME = (k) => k === 'ollie' ? 'Ollie' : FLIPS[k].name, WORD = 'SKATE';
+const BONES = [[[2], 'skull'], [[0], 'pelvis'], [[1], 'ribs'], [[3, 4], 'left arm'], [[5], 'left wrist'], [[6, 7], 'right arm'], [[8], 'right wrist'], [[9, 10], 'left leg'], [[11, 12], 'left ankle'], [[13, 14], 'right leg'], [[15, 16], 'right ankle']];
+
+// Follows a list of gates on the same physics as the player, popping over whatever drops or blocks the way
+export function raceBrain(gates, laps, cruise) {
+  return (p, dt, col) => {
+    const s = p.s, i = p.inp; i.hold = false; i.manual = 0; p.g ??= 0; p.cool = (p.cool || 0) - dt; const G = gates[p.g % gates.length]; if (p.g >= gates.length * laps) { i.sy = -0.4; i.sx = 0; p.done = true; return; }
+    t1.set(G[0] - s.P.x, 0, G[1] - s.P.z); const d = t1.length(); p.gt = (p.gt || 0) + dt; if (d < (G[2] || 4) + Math.max(0, p.gt - 5) * 0.9) { p.g++; p.gt = 0; return; } t1.divideScalar(d); t2.copy(s.V).setY(0); if (t2.lengthSq() < 0.5) t2.copy(s.F).multiplyScalar(s.ts).setY(0); t2.normalize();
+    p.still = s.speed < 0.6 ? (p.still || 0) + dt : 0; if (p.still > 2 && p.g) { const Q = gates[(p.g - 1) % gates.length]; p.still = 0; if (col.ray(Q[0], s.P.y + 8, Q[1], 0, -1, 0, 30, h)) { s.reset(h.p.clone(), Math.atan2(Q[0] - G[0], Q[1] - G[1])); return; } } // wedged: start again from the last gate
+    const a = Math.atan2(t2.x * t1.z - t2.z * t1.x, t2.dot(t1)); i.sx = s.mode === 'ground' ? clamp(a * 1.8, -1, 1) : 0; i.sy = Math.abs(a) > 1.3 && s.speed > 4 || Math.abs(a) > 0.7 && d < 7 && s.speed > 3.2 ? -0.4 : s.speed > cruise ? 0 : 1; if (s.mode !== 'ground' || p.cool > 0 || s.speed < 2.4 || s.U.y < 0.93) return;
+    const L = 0.5 + s.speed * 0.13, x = s.P.x + t2.x * L, z = s.P.z + t2.z * L; const g = col.ray(x, s.P.y + 1.3, z, 0, -1, 0, 6, h), drop = g ? s.P.y - h.p.y : 9, stairs = g && h.surf === SURF.STAIRS; if (stairs || drop > 0.38 && g && h.n.y > 0.97 || g && drop < -0.3 && drop > -0.8 && h.n.y > 0.97) { i.events.push({ type: 'pop', power: 1 }, { type: 'trick', id: Math.random() < 0.3 && drop > 0 ? 'kickflip' : 'ollie' }); p.cool = 0.9; }
+  };
+}
+
+export class Modes {
+  constructor(app) { this.app = app; this.run = null; this.gates = null; }
+  get save() { return this.app.save; }
+  hud(b, s) { const e = document.getElementById('goal'); e.hidden = b === undefined; if (b === undefined) return; if (e.children[0].textContent !== b) e.children[0].textContent = b; if (e.children[1].textContent !== s) e.children[1].textContent = s; }
+  sell(n, why) { const S = this.save, a = rankOf(S.sales); S.sales += Math.round(n); const b = rankOf(S.sales); if (b > a) this.app.ui.note(RANKS[b][1], `${fmt(S.sales)} boards sold`, true, 3); void why; this.app.persist(); }
+  stop(quiet) { const r = this.run; if (!r) return; this.run = null; r.end?.(); this.hud(); this.showGates(null); for (const q of r.riders || []) this.app.city.unspawn(q); this.app.watch = null; this.app.freeze = false; document.body.classList.remove('event'); if (!quiet) this.app.ui.note(r.name, 'Ended early', false, 1.4); }
+  begin(r) { this.stop(true); this.app.sc.reset(); this.run = r; r.t = 0; document.body.classList.add('event'); r.start(); }
+  finish(title, sub, good, pay) { const r = this.run; this.run.end?.(); this.run = null; this.showGates(null); this.hud(); for (const q of r.riders || []) this.app.city.unspawn(q); this.app.watch = null; this.app.freeze = false; document.body.classList.remove('event'); this.app.ui.note(title, sub + (pay ? `. ${fmt(pay)} boards sold` : ''), good, 4.5); if (pay) this.sell(pay); if (good) this.app.snd.chime(2); this.app.persist(); }
+  tick(dt) { if (this.run) { this.run.t += dt; this.run.tick(dt); } }
+  on(t, d) { this.run?.on?.(t, d); if (t === 'bank') this.bank(d); }
+
+  // ---------- own the spot ----------
+  bank(d) { const S = this.save, P = this.app.s.P; this.sell(d.pts / 120); let sp = null, bd = 1e9; for (const q of this.app.B.spots) { const l = Math.hypot(P.x - q.c[0], P.z - q.c[1]); if (l < q.r + 5 && l / q.r < bd) { bd = l / q.r; sp = q; } } if (!sp) return; const was = S.own[sp.id] || 0; if (d.pts <= was) return; S.own[sp.id] = d.pts; const lv = (x) => x >= OWN.kill ? 2 : x >= OWN.own ? 1 : 0; if (lv(d.pts) > lv(was)) { const k = lv(d.pts) === 2; this.app.ui.note(k ? 'Killed it' : 'Spot owned', `${sp.name}, ${fmt(d.pts)} points`, true, 3); this.sell(k ? 1500 : 400); this.app.snd.chime(1); } this.app.persist(); }
+
+  // ---------- races ----------
+  showGates(list) { if (this.gates) { this.gates.removeFromParent(); this.gates.traverse((o) => o.geometry?.dispose()); this.gates = null; } if (!list) return; const g = this.gates = new THREE.Group(), post = new THREE.CylinderGeometry(0.05, 0.05, 3.1, 8), M = this.gm = this.gm || { on: new THREE.MeshBasicMaterial({ color: 0xffd034 }), off: new THREE.MeshBasicMaterial({ color: 0x9fb6bb, transparent: true, opacity: 0.35, depthWrite: false }), end: new THREE.MeshBasicMaterial({ color: 0xf26a4a }) };
+    list.forEach((q, i) => { const n = list[(i + 1) % list.length], p = list[(i - 1 + list.length) % list.length], a = i === 0 ? [q[0] - (this.run?.p?.x ?? p[0]), q[1] - (this.run?.p?.z ?? p[1])] : i === list.length - 1 ? [q[0] - p[0], q[1] - p[1]] : [n[0] - p[0], n[1] - p[1]], w = q[2] || 4, o = new THREE.Group(); const y = this.app.col.ray(q[0], 14, q[1], 0, -1, 0, 30, h) ? h.p.y : 0; o.position.set(q[0], y, q[1]); o.rotation.y = Math.atan2(a[0], a[1]); for (const s of [-1, 1]) { const m = new THREE.Mesh(post, M.off); m.position.set(s * w * 0.8, 1.5, 0); o.add(m); } const b = new THREE.Mesh(new THREE.BoxGeometry(w * 1.6, 0.55, 0.04), M.off); b.position.y = 2.9; o.add(b); const c = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1, 4), M.on); c.rotation.x = Math.PI; c.position.y = 4.2; o.add(c); g.add(o); }); this.app.gfx.scene.add(g); }
+  light(i, last) { this.gates?.children.forEach((o, k) => { const on = k === i; o.children.forEach((m, j) => { if (j === 3) m.visible = on; else m.material = on ? (last ? this.gm.end : this.gm.on) : this.gm.off; }); }); }
+  race(def) {
+    const A = this.app, laps = def.laps || 1, n = def.gates.length, M = this, side = new V3(Math.cos(def.yaw), 0, -Math.sin(def.yaw)), times = [];
+    this.begin({ name: def.name, p: def.p, riders: [], again: () => this.race(def), start() {
+      A.place(def.p.clone(), def.yaw); A.marker = { p: def.p.clone(), yaw: def.yaw }; A.freeze = true; this.i = 0; this.clock = 0; M.showGates(def.gates); M.light(0, n * laps === 1);
+      RIVALS.forEach((R, k) => { const off = (k - 1) * 1.5 || 1.5 * 0; const p = def.p.clone().addScaledVector(side, k === 1 ? 2.2 : (k - 1) * 1.15); void off; const f = A.col.ray(p.x, p.y + 1, p.z, 0, -1, 0, 3, h); if (f && Math.abs(h.p.y - def.p.y) < 0.2) this.riders.push(A.city.spawn({ ...R, p, yaw: def.yaw, brain: raceBrain(def.gates, laps, [6.6, 7.6, 9][k]) })); }); this.riders.forEach((r) => { r.hold = true; });
+    }, tick(dt) {
+      if (this.t < 3) { M.hud(String(3 - Math.floor(this.t)), def.name); return; } if (A.freeze) { A.freeze = false; this.riders.forEach((r) => { r.hold = false; }); A.snd.chime(0); }
+      this.clock += dt; const s = A.s, G = def.gates[this.i % n], d = Math.hypot(G[0] - s.P.x, G[1] - s.P.z); if (d < (G[2] || 4) + 0.6 && s.mode !== 'bail') { this.i++; A.snd.catchIt(); if (this.i < n * laps) M.light(this.i % n, this.i === n * laps - 1); } for (const r of this.riders) if (r.done && !r.counted) { r.counted = 1; times.push(this.clock); }
+      const ahead = this.riders.filter((r) => r.done || (r.g || 0) > this.i || (r.g || 0) === this.i && Math.hypot(G[0] - r.s.P.x, G[1] - r.s.P.z) < d).length, pos = ahead + 1, tot = this.riders.length + 1;
+      if (this.i >= n * laps) { const T = this.clock, S = M.save, old = S.race[def.id], md = def.par.findIndex((p) => T <= p), od = old ? def.par.findIndex((p) => old <= p) : -1, rec = !old || T < old, place = times.length + 1; if (rec) S.race[def.id] = Math.round(T * 100) / 100; const up = md >= 0 && (od < 0 || md < od); M.finish(`${T.toFixed(1)} s${md >= 0 ? ', ' + ['gold', 'silver', 'bronze'][md] : ''}`, `${['1st', '2nd', '3rd', '4th'][place - 1]} of ${tot}${rec && old ? '. New best' : ''}`, md >= 0 || place === 1, (up ? [2000, 1000, 500][md] : 0) + (place === 1 ? 300 : 0)); return; }
+      if (this.clock > def.par[2] * 3) { M.finish('Out of time', def.name, false); return; } M.hud(this.clock.toFixed(1) + ' s', `${['1st', '2nd', '3rd', '4th'][pos - 1]} of ${tot}, ${laps > 1 ? `lap ${Math.floor(this.i / n) + 1} of ${laps}, ` : ''}gate ${this.i % n + 1} of ${n}`);
+    } });
+  }
+
+  // ---------- contests ----------
+  contest(c) {
+    const A = this.app, M = this, sc = RIVALS.map((R, i) => ({ n: R.name, v: Math.round(c.beat[i] * (0.86 + Math.random() * 0.28) / 10) * 10 })); this.begin({ name: c.name, start() { A.sc.reset(); this.b0 = A.sc.total; this.left = 60; A.ui.note(c.name, `${sc.map((q) => `${q.n} ${fmt(q.v)}`).join(', ')}`, false, 3.4); }, tick(dt) { this.left -= dt; const v = A.sc.total - this.b0; if (this.left <= 0 && !(A.sc.items.length && this.left > -4)) { A.sc.bank(); const V = A.sc.total - this.b0, place = 1 + sc.filter((q) => q.v > V).length, S = M.save, old = S.contest[c.id] || 9; if (place < old) S.contest[c.id] = place; const k = CONTESTS.indexOf(c) + 1; M.finish(['First place', 'Second place', 'Third place', 'Fourth place'][place - 1], `${fmt(V)} points in ${c.name}`, place === 1, place < old ? [0, 1500, 700, 300, 0][place] * k : 0); return; } M.hud(Math.max(0, Math.ceil(this.left)) + ' s', `${fmt(v)} points, ${['1st', '2nd', '3rd', '4th'][sc.filter((q) => q.v > v).length]}`); } });
+  }
+
+  // ---------- Hall of Meat ----------
+  slamStart() { this.meatT = { pts: 0, broke: new Set(), max: 0 }; }
+  slamHit(i, v) { const m = this.meatT; if (!m || i < 0) return ''; m.max = Math.max(m.max, v); m.pts += Math.max(0, v - 2.5) ** 2 * 9; for (const [js, n] of BONES) if (js.includes(i) && v > (n === 'skull' ? 9.5 : /wrist|ankle/.test(n) ? 7 : 8.2) && !m.broke.has(n)) { m.broke.add(n); m.pts += 900; } }
+  slamText() { const m = this.meatT; if (!m) return ''; const b = [...m.broke]; return b.length ? `Broken: ${b.slice(0, 4).join(', ')}${b.length > 4 ? ` and ${b.length - 4} more` : ''}` : ''; }
+  slamEnd() { const m = this.meatT; if (!m) return; this.meatT = null; const S = this.save, p = Math.round(m.pts / 10) * 10; if (p > S.meat) { S.meat = p; this.app.persist(); } this.run?.onSlam?.(p, m); }
+  meat(def) { const A = this.app, M = this; this.begin({ name: def.name, start() { A.place(def.p.clone(), def.yaw); A.marker = { p: def.p.clone(), yaw: def.yaw }; this.n = 0; A.ui.note(def.name, `${def.text}. ${fmt(def.goal)} to win. Steer the fall with your left thumb`, false, 4); }, tick() { M.hud(M.meatT ? fmt(M.meatT.pts) : fmt(M.save.meatRun[def.id] || 0), `Goal ${fmt(def.goal)}`); }, onSlam(p) { const S = M.save, won = p >= def.goal, first = won && (S.meatRun[def.id] || 0) < def.goal; if (p > (S.meatRun[def.id] || 0)) S.meatRun[def.id] = p; if (won) M.finish(def.name, `${fmt(p)} of damage`, true, first ? 900 : 0); else { A.ui.note(`${fmt(p)} of damage`, `${fmt(def.goal - p)} short. Go again`, false, 1.8); A.pendingBack = true; } } }); }
+
+  // ---------- S.K.A.T.E. ----------
+  skate(R) { // R: a rival, or null for two people sharing one phone
+    const A = this.app, M = this, two = !R, N = two ? ['Player 1', 'Player 2'] : ['You', R.name], f = FLAT[A.B.id], P = new V3(...f), yaw = Math.PI, used = new Set(); const letters = (k) => WORD.slice(0, k).split('').join('.') + (k ? '.' : '–');
+    const G = { name: 'S.K.A.T.E.', riders: [], miss: [0, 0], turn: 0, start() { if (!two) this.riv = A.city.spawn({ ...R, p: P.clone().add(new V3(3, 0, 0)), yaw, brain: (p) => { p.inp.sx = 0; p.inp.sy = p.go && p.s.speed < 5.2 ? 1 : 0; } }), this.riders.push(this.riv); this.set(0); },
+      score() { M.hud(`${N[0]} ${letters(this.miss[0])}   ${N[1]} ${letters(this.miss[1])}`, this.msg); },
+      set(w) { this.turn = w; this.want = null; if (this.miss.some((m) => m >= 5)) return; if (w === 1 && !two) { const o = SET.filter(([k]) => !used.has(k)), q = (o.length ? o : SET)[Math.random() * Math.min(o.length || SET.length, 4 + this.miss[0] * 2 + R.skill * 5) | 0]; this.rival(q, () => { used.add(q[0]); this.want = NAME(q[0]); this.mine(0, `Your turn: ${this.want}`); }, () => { A.ui.note(`${R.name} misses`, 'Your set', false, 1.6); this.set(0); }); } else this.mine(w, `${N[w]}: set any trick`); },
+      mine(w, msg) { this.who = w; this.msg = msg; this.state = 'try'; this.left = this.want ? 14 : 20; A.watch = null; A.sc.reset(); A.place(P.clone(), yaw); A.marker = { p: P.clone(), yaw }; A.ui.note(this.want || (two ? N[w] : 'Your set'), this.want ? `${N[w]}: one try to match it` : 'Land any flip, shove-it or spin', false, 2.4); },
+      rival([k, diff], ok, no) { const r = this.riv, land = Math.random() < clamp(R.skill + 0.16 - diff, 0.05, 0.98); this.state = 'watch'; this.msg = `${R.name}: ${NAME(k)}`; A.place(P.clone().add(new V3(-3.4, 0, 1)), yaw); r.s.reset(P.clone().add(new V3(1, 0, 0)), yaw); r.rag = null; r.pose.S = {}; r.go = true; this.rt = 0; this.rk = k; this.done = land ? ok : no; this.land = land; this.popped = false; A.watch = r; },
+      answer(ok) { const w = this.who; if (this.want) { if (!ok) { this.miss[w]++; A.ui.note(`${N[w]} ${two || w ? 'gets' : 'get'} ${letters(this.miss[w])}`, `Missed the ${this.want}`, false, 2.2); if (this.miss[w] >= 5) { const win = two || w === 1, id = R?.id, first = !two && win && !M.save.skate[id]; if (!two && win) M.save.skate[id] = (M.save.skate[id] || 0) + 1; M.finish(two ? `${N[1 - w]} wins` : win ? `You beat ${R.name}` : `${R.name} wins`, 'S.K.A.T.E.', win, first ? 800 : 0); return; } } else A.ui.note('Matched', this.want, false, 1.4); this.want = null; this.state = 'gap'; this.gap = 1.7; this.next = () => this.set(1 - w); } else if (ok) { const nm = ok; this.state = 'gap'; this.gap = 1.5; this.next = () => { this.want = nm; if (two) this.mine(1 - w, `${N[1 - w]}: ${nm}`); else { const q = SET.find(([k]) => NAME(k) === nm) || [null, 0.4]; if (!q[0]) q[0] = 'ollie'; this.rival([SET.find(([k]) => NAME(k) === nm)?.[0] || 'ollie', q[1] || 0.4], () => { A.ui.note(`${R.name} lands it`, 'Set another', false, 1.6); this.set(0); }, () => { this.miss[1]++; A.ui.note(`${R.name} gets ${letters(this.miss[1])}`, `Missed the ${nm}`, true, 2); if (this.miss[1] >= 5) { this.who = 1; const first = !M.save.skate[R.id]; M.save.skate[R.id] = (M.save.skate[R.id] || 0) + 1; M.finish(`You beat ${R.name}`, 'S.K.A.T.E.', true, first ? 800 + R.skill * 1500 : 0); return; } this.set(0); }); this.msg = `${R.name}: ${nm}`; } }; } else { A.ui.note('Missed the set', two ? `${N[1 - w]} sets` : `${R.name} sets`, false, 1.6); this.state = 'gap'; this.gap = 1.6; this.next = () => this.set(1 - w); } },
+      on(t, d) { if (this.state !== 'try') return; if (t === 'landed') { const f0 = d.flips[0]?.d.name, any = d.flips.length || d.spin; if (this.want) { const plain = this.want === 'Ollie'; if (any || plain) this.answer(plain ? true : d.flips.some((x) => x.d.name === this.want) || this.want === d.name); } else if (any) this.answer(f0 || d.name); } if (t === 'slam' || t === 'bailed') this.answer(false); },
+      tick(dt) { this.score(); if (this.state === 'try') { this.left -= dt; if (this.left <= 0) this.answer(false); else if (this.left < 6) M.hud(`${N[0]} ${letters(this.miss[0])}   ${N[1]} ${letters(this.miss[1])}`, `${this.msg}, ${Math.ceil(this.left)} s`); } else if (this.state === 'gap') { this.gap -= dt; if (this.gap <= 0) { this.state = 'x'; this.next(); } } else if (this.state === 'watch') { this.rt += dt; const r = this.riv; if (this.rt > 1.35 && !this.popped) { this.popped = true; r.inp.events.push({ type: 'pop', power: 0.95 }, { type: 'trick', id: this.rk }); } if (!this.land && this.popped && !this.fell && r.s.mode === 'ground' && this.rt > 1.6) { this.fell = true; r.s.bail('', 4); } if (this.rt > 3.1) { this.fell = false; r.go = false; this.state = 'x'; const d2 = this.done; d2(); } } },
+      end() { if (this.riv) this.riv = null; } };
+    this.begin(G);
+  }
+}

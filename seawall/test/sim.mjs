@@ -1,6 +1,6 @@
 // Headless rides: bots check that every part of the map is rideable and that nothing can break the physics.
 import { Vector3 } from 'three';
-import { buildMap, GAPS } from '../src/map.js';
+import { buildMap } from '../src/districts.js';
 import { Collider, RailSet, newHit } from '../src/collide.js';
 import { Skater, STEP, ASSIST } from '../src/skater.js';
 const B = buildMap(), col = new Collider(B.V, B.N, B.S), rails = new RailSet(B.rails), hit = newHit();

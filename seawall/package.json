@@ -6,8 +6,9 @@
   "type": "module",
   "scripts": {
     "dev": "node tools/serve.mjs",
+    "atlas": "node tools/atlas.mjs",
     "build": "node tools/build.mjs",
-    "test": "node test/sim.mjs && node test/flick.mjs && node test/feel.mjs && node test/pace.mjs && node test/moves.mjs"
+    "test": "node test/sim.mjs && node test/flick.mjs && node test/feel.mjs && node test/pace.mjs && node test/moves.mjs && node test/maps.mjs && node test/build.mjs"
   },
   "devDependencies": {
     "@fontsource/saira-semi-condensed": "^5.3.1",

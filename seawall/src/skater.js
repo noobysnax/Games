@@ -60,7 +60,7 @@ export class Skater {
     if (this.buffer && (this.buffer.t -= dt) <= 0) this.buffer = null;
     if (!Number.isFinite(this.P.x + this.P.y + this.P.z + this.V.x)) { this.emit('oob', {}); this.reset(this.safe.p, this.safe.yaw); return; }
     if (this.V.length() > T.vmax) this.V.setLength(T.vmax);
-    if (this.P.y < -6 || this.P.z > 77.5 && this.P.y < -0.5) this.emit(this.P.z > 76 ? 'splash' : 'oob', {});
+    if (this.P.y < -6 || this.col.sea !== false && this.P.z > 77.5 && this.P.y < -0.5) this.emit(this.col.sea !== false && this.P.z > 76 ? 'splash' : 'oob', {});
     this.visOff.multiplyScalar(Math.exp(-14 * dt)); this.visQ.slerp(q1.identity(), 1 - Math.exp(-12 * dt));
     this.yawVis = damp(this.yawVis, 0, 9, dt);
     this.calcQ(); this.outP.copy(this.P).add(this.visOff); this.outQ.copy(this.q).multiply(this.visQ);
@@ -255,16 +255,16 @@ export class Skater {
       if (c0 * c1 > 0 || c0 === c1) continue;
       const l2 = bx * bx + bz * bz, t = ((P.x - ax) * bx + (P.z - az) * bz) / l2; if (t < -0.02 || t > 1.02) continue;
       const h = s.a.y + (s.b.y - s.a.y) * t - P.y; if (h < 0.08 || h > 1.5) continue; if (this.hip && h < 0.25 + this.hipY * 0.9) { this.hip.over = true; continue; }
-      const n = v1.set(-bz, 0, bx).normalize().clone(); if (n.dot(this.V) > 0) n.negate();
-      P.copy(p0); if (this.hitWall(n, this.speed, 'Clotheslined')) return true; return false;
+      const n = v1.set(-bz, 0, bx).normalize().clone(), sd = Math.abs(c1) / Math.sqrt(l2); if (n.dot(this.V) > 0) n.negate();
+      P.addScaledVector(n, sd + 0.02); /* stay on this side, keep sliding along it */ if (this.hitWall(n, this.speed, 'Clotheslined')) return true; return false;
     }
     return false;
   }
   bodyHit(air) {
-    const { P, U, V, col } = this; let done = false; if (this.hip && this.hipY > 0.3) return false;
+    const { P, U, V, col } = this; let done = false; const up = this.hip ? this.hipY * 0.8 : 0;
     const hs = air ? AIRS : GRS;
     for (let k = 0; k < hs.length && !done; k++) {
-      const [h, r] = hs[k]; let bd = 0, bn = null, by = 0;
+      const h = hs[k][0] + up, r = hs[k][1]; let bd = 0, bn = null, by = 0;
       col.sphere(P.x + U.x * h, P.y + U.y * h, P.z + U.z * h, r, (d, x, y, z, s, px, py) => { if (s === SURF.STAIRS) return; if (x * U.x + y * U.y + z * U.z > 0.5 || y > 0.75) return; if (d > bd) { bd = d; bn = [x, y, z]; by = py; } });
       if (!bn) continue;
       v3.set(bn[0], bn[1], bn[2]); // undersides (tables, overhangs) push sideways, never down into the floor

@@ -78,7 +78,7 @@ export const LOOKS = {
   hat: [['Beanie', 'beanie', 0x23484e], ['Coral beanie', 'beanie', 0xd9583c], ['Backwards cap', 'cap', 0x24344a], ['Helmet', 'helmet', 0xeee6d4], ['No hat', 'none', 0]],
   skin: [['1', 0xf0c8a8], ['2', 0xd9a27c], ['3', 0xb07a52], ['4', 0x8a5a3a], ['5', 0x5e3b27]],
   hair: [['Black', 0x17120f], ['Brown', 0x4a2f1c], ['Blond', 0xc29a5a], ['Red', 0x8c3b1c], ['Bleached', 0xe9dcb8]],
-  deck: [['Sunset swell', 0], ['Checker reef', 1], ['Gull', 2], ['Tide lines', 3], ['Kickback', 4], ['Bare maple', 5]],
+  deck: [['Sunset swell', 0], ['Checker reef', 1], ['Gull', 2], ['Tide lines', 3], ['Kickback', 4], ['Bare maple', 5], ['Your brand', 6]],
   wheels: [['Bone', 0xefe9da], ['Coral', 0xe2694f], ['Mint', 0x9fd8c4], ['Yellow', 0xf0c040]],
 };
 export const DEFAULT_LOOK = { top: 0, pants: 0, shoes: 0, hat: 0, skin: 1, hair: 1, deck: 0, wheels: 0 };
@@ -158,6 +158,7 @@ export class Board {
   copy() { const r = this.root.clone(true); r.traverse((o) => { o.layers.set(0); }); return r; }
   roll(d, lean) { for (const w of this.wheels) w.rotation.x -= d / 0.0268; this.trucks[0].rotation.y = -lean * 0.35; this.trucks[1].rotation.y = lean * 0.35; }
 }
+export const BRAND = { text: 'SEAWALL', bg: '#17333a', ink: '#ffd034' }; // the player's own board company
 export function drawDeck(x, k, W = 256, H = 1024) {
   const F = '900 150px "Saira Stencil One","Arial Black",Impact,sans-serif'; x.save(); x.scale(W / 256, H / 1024); const f = (c, ...r) => { x.fillStyle = c; x.fillRect(...r); };
   if (k === 0) { const g = x.createLinearGradient(0, 0, 0, 1024); g.addColorStop(0, '#f3c04e'); g.addColorStop(0.5, '#ec6a4b'); g.addColorStop(1, '#a43468'); x.fillStyle = g; x.fillRect(0, 0, 256, 1024); x.fillStyle = '#ffe9bd'; x.beginPath(); x.arc(128, 380, 92, 0, 7); x.fill(); ['#1d7f8a', '#15616f', '#0e4656'].forEach((c, i) => { x.fillStyle = c; x.beginPath(); x.moveTo(0, 1024); for (let a = 0; a <= 256; a += 6) x.lineTo(a, 560 + i * 130 + Math.sin(a * 0.03 + i * 2) * 36); x.lineTo(256, 1024); x.fill(); x.strokeStyle = '#f8efd9'; x.lineWidth = 7; x.stroke(); }); }
@@ -165,6 +166,7 @@ export function drawDeck(x, k, W = 256, H = 1024) {
   else if (k === 2) { f('#8fc7cf', 0, 0, 256, 1024); x.strokeStyle = '#fff'; x.lineWidth = 16; x.lineCap = 'round'; for (let i = 0; i < 9; i++) { const a = 60 + (i * 83) % 150, b = 80 + i * 108, s = 34 + (i * 17) % 26; x.beginPath(); x.arc(a - s, b + s * 0.4, s, -2.5, -0.35); x.stroke(); x.beginPath(); x.arc(a + s, b + s * 0.4, s, -2.8, -0.65); x.stroke(); } }
   else if (k === 3) { f('#17333a', 0, 0, 256, 1024); ['#e2694f', '#f0b64e', '#9fd8c4', '#f3ead8'].forEach((c, i) => { x.strokeStyle = c; x.lineWidth = 15; for (let q = 0; q < 3; q++) { x.beginPath(); for (let a = 0; a <= 1024; a += 8) x.lineTo(40 + i * 56 + Math.sin(a * 0.009 + i * 0.6 + q * 0.2) * 40, a); x.stroke(); } }); }
   else if (k === 4) { f('#d9583c', 0, 0, 256, 1024); x.save(); x.translate(128, 512); x.rotate(-Math.PI / 2); x.font = F; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 26; x.strokeStyle = '#17333a'; x.strokeText('SEAWALL', 0, 6, 860); x.fillStyle = '#f8efd9'; x.fillText('SEAWALL', 0, 6, 860); x.restore(); }
+  else if (k === 6) { f(BRAND.bg, 0, 0, 256, 1024); x.strokeStyle = BRAND.ink; x.lineWidth = 12; x.strokeRect(26, 60, 204, 904); x.save(); x.translate(128, 512); x.rotate(-Math.PI / 2); x.font = F; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = BRAND.ink; x.fillText((BRAND.text || 'BRAND').toUpperCase(), 0, 6, 820); x.restore(); }
   else { f('#d8b483', 0, 0, 256, 1024); for (let i = 0; i < 70; i++) { x.strokeStyle = `rgba(120,80,40,${0.05 + (i % 5) * 0.03})`; x.lineWidth = 1 + (i % 3); x.beginPath(); for (let a = 0; a <= 1024; a += 16) x.lineTo(i * 3.8 + Math.sin(a * 0.006 + i * 0.4) * 5, a); x.stroke(); } }
   x.restore();
 }

@@ -145,6 +145,7 @@ export class Ragdoll {
     // the board flies off as four rigidly linked points
     const c = [[-0.08, 0.05, -0.36], [0.08, 0.05, -0.36], [0, 0.05, 0.38], [0, 0.13, 0]], sp = new V3((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 12); c.forEach((q, i) => { t1.fromArray(q); const l = t2.crossVectors(sp, t1).applyQuaternion(pose.boardQ).clone(); t1.applyQuaternion(pose.boardQ).add(pose.boardP); this.b.p.set(t1.toArray(), i * 3); this.b.o.set([t1.x - (vel.x * 1.12 + l.x) * dt, t1.y - (vel.y + 1.3 + l.y) * dt, t1.z - (vel.z * 1.12 + l.z) * dt], i * 3); }); this.bl = []; for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) this.bl.push([i, j, Math.hypot(c[i][0] - c[j][0], c[i][1] - c[j][1], c[i][2] - c[j][2])]);
   }
+  push(x, z, dt) { const a = 9 * dt * dt; for (let i = 0; i < NJ; i++) { this.o[i * 3] -= x * a; this.o[i * 3 + 2] -= z * a; } } // steer the fall
   step(dt) {
     this.t += dt; this.verlet(this.p, this.o, NJ, dt, RAD, true); for (let k = 0; k < 7; k++) { for (let i = 0; i < STICK.length; i++) this.link(this.p, STICK[i][0], STICK[i][1], this.L[i], 0, MASS); for (const [a, b, d] of KEEP) this.link(this.p, a, b, d, 1, MASS); } this.clip(this.p, this.o, NJ, RAD, dt, true);
     this.verlet(this.b.p, this.b.o, 4, dt); for (let k = 0; k < 5; k++) for (const [a, b, d] of this.bl) this.link(this.b.p, a, b, d, 0); this.clip(this.b.p, this.b.o, 4, BR, dt, false);

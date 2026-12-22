@@ -122,6 +122,12 @@ export class Collider {
     }
   }
 }
+// The district plus whatever the player has built on it, seen as one world
+export class Stack {
+  constructor() { this.parts = []; this.sea = true; }
+  ray(ox, oy, oz, dx, dy, dz, max, out) { let hit = false; for (const p of this.parts) if (p.ray(ox, oy, oz, dx, dy, dz, max, out)) { hit = true; max = out.t; } return hit; }
+  sphere(x, y, z, r, fn) { for (const p of this.parts) p.sphere(x, y, z, r, fn); }
+}
 export const newHit = () => ({ t: 0, tri: -1, surf: 0, p: new Vector3(), n: new Vector3(), f: new Vector3() });
 
 const cp = [0, 0, 0];
@@ -149,7 +155,8 @@ function closest(V, o, px, py, pz, out) { // Ericson, closest point on triangle
 
 // Grindable edges: polylines with a coarse grid for lookup.
 export class RailSet {
-  constructor(rails) {
+  constructor(rails) { this.set(rails); }
+  set(rails) {
     this.rails = rails; this.segs = []; this.map = new Map();
     rails.forEach((r, ri) => {
       r.id = ri; r.cum = [0];
