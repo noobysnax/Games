@@ -16,6 +16,9 @@ export const BOTS = {
   // walks in and repeats one move: a special, a grab, a low, or jab until EX
   repeat: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left'; return Math.abs(o.x - f.x) > 110 ? I({ [tw]: true }) : I({ down: true, special: n % 6 < 2 }); },
   grab: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left'; return Math.abs(o.x - f.x) > 140 ? I({ [tw]: true }) : I({ special: n % 6 < 2 }); },
+  // light and special in turn, and guard then clamp or EX
+  LS: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left', g = [6, 10, 14][o.def.name.length % 3]; return Math.abs(o.x - f.x) > 125 ? I({ [tw]: true }) : I({ light: n % (2 * g) < 2, special: (n + g) % (2 * g) < 2 }); },
+  guardS: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left', go = n % 50 < 4 && !f.grabCd; return Math.abs(o.x - f.x) > 125 ? I({ [tw]: true }) : I({ block: !go, light: n % 50 > 24 && n % 50 < 27, special: go && f.meter < 35, super: go && f.meter >= 35 }); },
   low: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left'; return Math.abs(o.x - f.x) > 95 ? I({ [tw]: true }) : I({ down: true, light: n % 6 < 2 }); },
   // taps light from the very edge of its range, standing and crouching
   tip: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left'; return Math.abs(o.x - f.x) > 122 ? I({ [tw]: true }) : I({ light: n % 5 < 2 }); },

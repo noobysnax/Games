@@ -70,7 +70,7 @@ test('super requires full meter and spends it', () => {
 test('every fighter: specials and super run without errors and can hit', () => {
   for (const a of ROSTER) {
     for (const id of ['S', 'S2', 'X']) {
-      const m = createMatch({ p1: a.id, p2: 'juno' }); toFight(m); m.p[0].x = 700; m.p[1].x = 820;
+      const m = createMatch({ p1: a.id, p2: 'juno' }); toFight(m); m.p[0].x = 700; m.p[1].x = a[id].kind === 'grab' ? 795 : 820; // a clamp only reaches 100
       m.p[0].meter = 100;
       const inp = id === 'S' ? { special: true } : id === 'S2' ? { special: true, down: true } : { super: true };
       run(m, 1, inp, {}); run(m, 200);
@@ -278,6 +278,9 @@ test('no light-attack loop holds a cornered opponent for ever', () => {
 test('EX command grab shares the recharge and keeps the meter when it is not ready', () => {
   const m = ready({ p1: 'gantry' }), f = m.p[0]; f.meter = 80; f.grabCd = 50; evs(m, 4, i => ({ super: i < 2 })); assert.ok(f.meter >= 80 && f.move?.id !== 'ES');
   f.grabCd = 0; evs(m, 30); evs(m, 4, i => ({ super: i < 2 })); assert.ok(f.meter < 60 && f.grabCd > 0);
+});
+test('command grab misses a standing opponent beyond its reach', () => {
+  const m = ready({ p1: 'gantry' }); m.p[0].x = 700; m.p[1].x = 860; evs(m, 60, i => ({ special: i < 2 })); assert.equal(m.p[1].hp, m.p[1].maxHp);
 });
 test('a counter stance never hits someone who is not attacking', () => {
   for (const id of ['orrel', 'lumen']) for (const ex of [false, true]) { const m = ready({ p1: id }); m.p[0].meter = 60; evs(m, 60, i => ({ down: i < 4, [ex ? 'super' : 'special']: i < 2 })); assert.equal(m.p[1].hp, m.p[1].maxHp, id); }

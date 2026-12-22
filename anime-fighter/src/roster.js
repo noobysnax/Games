@@ -124,7 +124,7 @@ export const ROSTER = [
     blurb: 'Delivers anything, anywhere, usually through a window. Rides the wind and keeps the pressure on.',
     ending: 'Juno wishes for one day with no deliveries. By noon she is bored, and the whole city hears her laughing on the wind.',
     before: ['Package for you. It is a kick.', 'I have nine stops after this one.', 'Wind is up. Try to keep up!'], win: ['Signed, sealed, floored.', 'Please rate your delivery!'],
-    stats: { hp: 1020, speed: 1.1, power: 1.116, jump: 1.06 },
+    stats: { hp: 1030, speed: 1.1, power: 1.125, jump: 1.06 },
     S: { name: 'Slipstream', kind: 'rush', startup: 12, active: 14, recovery: 18, dmg: 34, hits: 3, hitInterval: 5, anim: 'spiral',
       lunge: 9, hitstun: 22, blockstun: 12, kb: 12, box: { x: 10, y: 75, w: 80, h: 60 }, fx: 'wind' },
     S2: { name: 'Kite Swap', kind: 'teleport', startup: 14, active: 5, recovery: 16, dmg: 60, hitstun: 22, blockstun: 12, anim: 'sidekick',
@@ -141,7 +141,7 @@ export const ROSTER = [
     blurb: 'Charts the sky with a brass staff and drops small pieces of it on people. Best kept at arm\'s length.',
     ending: 'Orrel wishes to know what is beyond the last star. The answer takes them eleven years to write down, and they smile the whole time.',
     before: ['You are four minutes late.', 'The stars suggest you duck.', 'Hold still. I am measuring.'], win: ['Precisely as predicted.', 'A small error, corrected.'],
-    stats: { hp: 975, speed: 0.97, power: 1.152, jump: 1.0 },
+    stats: { hp: 965, speed: 0.97, power: 1.139, jump: 1.0 },
     S: { name: 'Orbit Stone', kind: 'projectile', startup: 14, active: 1, recovery: 22, dmg: 20, hitstun: 20, blockstun: 10, anim: 'cast',
       kb: -3, proj: { speed: 6.5, w: 70, h: 70, y: 80, life: 90, hits: 4, hitInterval: 7, kind: 'orbit', pull: 2.2 }, fx: 'star' },
     S2: { name: 'Eclipse Guard', kind: 'counter', startup: 3, active: 30, recovery: 14, dmg: 72, hitstun: 26, blockstun: 12, anim: 'counter',
@@ -175,7 +175,7 @@ export const ROSTER = [
     blurb: 'Rides the last night train with a rapier hidden in an umbrella. Lightning fast, and light enough to break.',
     ending: 'Vesper wishes for one clear night. The rain stops, the platform empties, and at last someone steps off the train.',
     before: ['Stand behind the yellow line.', 'This will take one stop.', 'You forgot your umbrella.'], win: ['Mind the gap.', 'End of the line.'],
-    stats: { hp: 910, speed: 1.16, power: 1.135, jump: 1.08 },
+    stats: { hp: 895, speed: 1.16, power: 1.118, jump: 1.08 },
     S: { name: 'Needle Rain', kind: 'rush', startup: 12, active: 14, recovery: 19, dmg: 25, hits: 4, hitInterval: 4, anim: 'flurry',
       lunge: 12, hitstun: 22, blockstun: 12, kb: 11, box: { x: 10, y: 80, w: 104, h: 50 }, fx: 'rain' },
     S2: { name: 'Puddle Step', kind: 'teleport', startup: 10, active: 4, recovery: 14, dmg: 52, hitstun: 20, blockstun: 10, anim: 'spinslash',
@@ -192,7 +192,7 @@ export const ROSTER = [
     blurb: 'Nobody has seen who is under the antlered mask. The forest does the talking, and it holds grudges.',
     ending: 'Moss wishes for nothing. They plant the ember instead, and by spring there is a tree that glows all winter.',
     before: ['...the roots remember you.', '...tread softly.', '...it is pruning season.'], win: ['...good compost.', '...hush now.'],
-    stats: { hp: 1030, speed: 0.99, power: 1.106, jump: 1.0 },
+    stats: { hp: 1045, speed: 0.99, power: 1.123, jump: 1.0 },
     S: { name: 'Thorn Hare', kind: 'projectile', startup: 15, active: 1, recovery: 22, dmg: 52, hitstun: 22, blockstun: 12, anim: 'groundcast',
       kb: 9, guard: 'low', proj: { speed: 8, w: 90, h: 55, y: 0, life: 80, hits: 1, kind: 'hare', low: true }, fx: 'leaf' },
     S2: { name: 'Briar Rise', kind: 'rising', startup: 6, active: 12, recovery: 22, dmg: 62, hitstun: 30, blockstun: 12, anim: 'clawjump',
@@ -226,7 +226,7 @@ export const ROSTER = [
     blurb: 'Stage magician, card cheat, impeccable tailoring. What you just hit was not there.',
     ending: 'Lumen wishes for a trick nobody can explain, then vanishes mid-bow. The audience is still clapping.',
     before: ['Nothing up my sleeve. Look closer.', 'I need a volunteer. You will do.', 'Watch the hat. Not the hand.'], win: ['And for my next trick: leaving.', 'Thank you, you have been terrible.'],
-    stats: { hp: 1000, speed: 1.04, power: 1.088, jump: 1.0 },
+    stats: { hp: 985, speed: 1.04, power: 1.074, jump: 1.0 },
     S: { name: 'Card Comet', kind: 'projectile', startup: 14, active: 1, recovery: 24, dmg: 60, hitstun: 22, blockstun: 12, anim: 'cardthrow',
       kb: 10, proj: { speed: 8, w: 90, h: 80, y: 74, life: 110, hits: 1, kind: 'card' }, fx: 'magic' },
     S2: { name: 'Vanishing Act', kind: 'counter', startup: 3, active: 26, recovery: 16, dmg: 74, hitstun: 26, blockstun: 12, anim: 'counter',
@@ -260,8 +260,8 @@ export const ROSTER = [
     blurb: 'A cargo automaton that walked off the job. Slow to arrive. Blocking will not help you when it does.',
     ending: 'GANTRY wishes for a holiday. It stands on a beach for nine days, holding a very small ice cream.',
     before: ['LOAD DETECTED.', 'THIS UNIT IS ON BREAK.', 'PLEASE REMAIN PALLET-SHAPED.'], win: ['CARGO SECURED.', 'BREAK RESUMED.'],
-    stats: { hp: 1085, speed: 0.87, power: 0.782, jump: 0.92 },
-    S: { name: 'Crane Clamp', kind: 'grab', startup: 11, active: 4, recovery: 38, dmg: 128, range: 118, hitstun: 20, blockstun: 10, kb: 6, lunge: 3, anim: 'grab', fx: 'metal' },
+    stats: { hp: 1105, speed: 0.9, power: 0.838, jump: 0.92 },
+    S: { name: 'Crane Clamp', kind: 'grab', startup: 11, active: 4, recovery: 38, dmg: 128, range: 100, hitstun: 20, blockstun: 10, kb: 6, lunge: 3, anim: 'grab', fx: 'metal' },
     S2: { name: 'Ballast Lift', kind: 'rising', startup: 7, active: 10, recovery: 24, dmg: 78, hitstun: 30, blockstun: 13, anim: 'uppercutjump',
       kb: 3, launch: 16, rise: 12, invuln: 8, box: { x: -10, y: 80, w: 100, h: 130 }, fx: 'steam' },
     S3: { name: 'Freight Charge', kind: 'rush', startup: 15, active: 18, recovery: 22, dmg: 78, lunge: 9, armor: 1, hitstun: 26, blockstun: 15, anim: 'shoulder',
@@ -308,7 +308,7 @@ function exMove(m, id) {
   const e = { ...m, id, ex: true, startup: m.kind === 'grab' ? m.startup + 1 : Math.max(3, m.startup - 3), dmg: Math.round(m.dmg * 1.08), hitstun: m.hitstun + 4, blockstun: m.blockstun + 3,
     recovery: m.recovery + (m.kind === 'rush' ? 6 : 0), invuln: Math.max(m.invuln || 0, m.kind === 'projectile' ? 0 : 6) };
   if (m.proj) e.proj = { ...m.proj, speed: m.proj.speed * 1.35, hits: m.proj.hits + 1, hitInterval: m.proj.hitInterval || 8 };
-  if (m.range) e.range = m.range + 40;
+  if (m.range) e.range = m.range + 15;
   if (m.lunge) e.lunge = m.lunge + 2;
   return e;
 }

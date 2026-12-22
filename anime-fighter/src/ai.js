@@ -91,10 +91,12 @@ function think(m, side, ai) {
   if (o.state === 'attack' && ['L1', 'CL'].includes(o.move?.id) && o.mf < (ai.seenMf ?? 99)) ai.jabs.push([m.frame, o.move.id === 'CL']);
   while (ai.jabs.length && m.frame - ai.jabs[0][0] > 600) ai.jabs.shift();
   ai.seenMf = o.state === 'attack' ? o.mf : 99;
-  let habit = null; for (const k in ai.habit) { const h = ai.habit[k]; while (h.t.length && m.frame - h.t[0] > (h.mv.kind === 'grab' ? 1800 : 600)) h.t.shift(); if (h.t.length >= (h.mv.kind === 'rising' || h.mv.kind === 'grab' ? 2 : 5) && h.mv.kind !== 'counter' && (!habit || h.t.length > habit.t.length)) habit = h; }
+  let habit = null; for (const k in ai.habit) { const h = ai.habit[k]; while (h.t.length && m.frame - h.t[0] > (h.mv.kind === 'grab' ? 1500 : 600)) h.t.shift(); if (h.t.length >= (h.mv.kind === 'rising' || h.mv.kind === 'grab' ? 2 : 5) && h.mv.kind !== 'counter' && (!habit || h.t.length > habit.t.length)) habit = h; }
 
   const lows = ai.jabs.filter(j => j[1]).length; const masher = ai.jabs.length >= 5;
-  const wary = habit ? Math.min(0.97, c.expect * habit.t.length / (habit.mv.kind === 'grab' ? 1.6 : 3)) : 0;
+  let wary = habit ? Math.min(0.97, c.expect * habit.t.length / (habit.mv.kind === 'grab' ? 1.6 : 3)) : 0;
+  // A grappler holding enough meter for the EX clamp is a threat even before it becomes a habit
+  if (!habit && opp.moves.ES.kind === 'grab' && opp.meter >= EX_COST && (ai.habit.grab || c.expect > 0.8)) { habit = { mv: opp.moves.ES, t: [] }; wary = c.expect * 0.75; }
 
   // Track the opponent's projectile spam
   for (const p of m.projectiles) if (p.owner !== side && p.age === 1) ai.projTimes.push(m.frame);
@@ -202,15 +204,12 @@ function think(m, side, ai) {
     holdBlock(8 + Math.floor(r() * 10));
     return { ...emptyInput(), block: true, [away]: true };
   }
-  // A command grab can't be blocked: hop it once it is seen starting. Against a known habit, stay out of range or
-  // jab first instead of guessing with a hop, which an uppercut would catch every time.
-  if (f.y <= 0 && opp.state === 'attack' && opp.move.kind === 'grab' && opp.mf >= Math.round(c.react * 0.6) && opp.mf <= opp.move.startup && dist < moveReach(opp.move) + 60) {
-    if (ai.sawGrab !== m.frame - opp.mf) { ai.sawGrab = m.frame - opp.mf; ai.hopIt = r() < Math.max(wary, c.expect * 0.7); }
-    if (ai.hopIt) { ai.plan = []; push({ up: true }, 3); push({}, 24); if (r() < c.combo) press('heavy', {}, 8); return { ...emptyInput(), up: true }; }
-  }
-  if (habit?.mv.kind === 'grab' && !opp.grabCd && f.y <= 0 && opp.y <= 0 && ['idle', 'walk', 'crouch', 'dash'].includes(opp.state) && dist < (habit.mv.range || 130) + 45 && r() < wary) {
-    if (dist < 120 && r() < 0.45) { comboString(ai, f, c, r, toward); return runPlan(); }
-    push({ [away]: true }, 8); return { ...emptyInput(), [away]: true };
+  // A repeated command grab can't be blocked, only jumped: hop it and land a heavy
+  if (habit?.mv.kind === 'grab' && f.y <= 0 && opp.y <= 0 && !['down', 'thrown', 'hitstun', 'juggle'].includes(opp.state) && dist < (habit.mv.range || 130) + 45 && !(opp.state === 'attack' && opp.mf > opp.move.startup + opp.move.active) && r() < wary) {
+    const k = r(), HP = 0.28; // mostly step out of range or jab first: a guessed hop can be baited
+    if (opp.state === 'attack' && opp.move.kind === 'grab' ? k < 0.8 : k < HP) { push({ up: true }, 3); push({}, 24); if (r() < c.combo) press('heavy', {}, 8); return { ...emptyInput(), up: true }; }
+    if (dist < 115 && k < HP + (1 - HP) * 0.5) { comboString(ai, f, c, r, toward); return runPlan(); }
+    push({ [away]: true }, 10); return { ...emptyInput(), [away]: true };
   }
   // A move they keep repeating: stand your ground in its range with the guard up, then punish
   if (habit && habit.mv.kind !== 'grab' && f.y <= 0 && opp.y <= 0 && ['idle', 'walk', 'dash', 'crouch', 'getup'].includes(opp.state) && dist < moveReach(habit.mv) + 50 && r() < wary) {
