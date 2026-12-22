@@ -37,7 +37,7 @@ function layout() { document.body.classList.toggle('portrait', portrait()); scen
 addEventListener('resize', layout); addEventListener('orientationchange', () => setTimeout(layout, 150));
 function applyOpt() {
   const q = opt.quality === 'auto' ? (isTouch ? 'medium' : 'high') : opt.quality; if (scene.qn !== q) { scene.setQuality(q); scene.scale = 1; } scene.reduce.motion = !opt.shake || matchMedia('(prefers-reduced-motion: reduce)').matches; scene.reduce.flash = !opt.flash; hud.numbers = opt.numbers; input.vibrate = opt.vibrate;
-  const r = document.documentElement.style; document.body.style.setProperty('--bs', opt.size * (portrait() ? 0.92 : 1)); r.setProperty('--bo', opt.opacity); document.body.classList.toggle('lefty', opt.lefty); store.set('opt', opt); $('#muteBtn').classList.toggle('muted', audio.isMuted());
+  const r = document.documentElement.style; document.body.style.setProperty('--bs', opt.size * (portrait() ? 0.92 : innerWidth < 760 ? 0.86 : 1)); r.setProperty('--bo', opt.opacity); document.body.classList.toggle('lefty', opt.lefty); store.set('opt', opt); $('#muteBtn').classList.toggle('muted', audio.isMuted());
 }
 
 // ---------- screens ----------
@@ -248,7 +248,8 @@ function view(m, dt) {
   else if (G.screen === 'title') { cam.shift = p ? [0, -0.5] : [-0.44, 0]; v.cinema = false; v.vig = 0.12; }
   else if (!p && cam.touch && m.phase === 'fight') { // lift the scene above the buttons, and lower it again for jumps so heads stay clear of the bars
     const on = m.superFreeze > 0 ? 0 : 1, air = Math.min(1, Math.max(...m.p.map(f => f.y + (f.vy > 0 && f.y > 0 ? f.vy * f.vy / 1.7 : 0))) / 90), e = Math.min(1, dt * 7);
-    G.sx = (G.sx || 0) + (0.1 * on - (G.sx || 0)) * e; G.sy = (G.sy || 0) + (-0.36 * on * (1 - air) - (G.sy || 0)) * e; cam.shift = [G.sx, G.sy]; }
+    const apart = Math.max(0, Math.min(1, (Math.abs(m.p[0].x - m.p[1].x) - 200) / 300)); // close up they fill the screen and need no lift
+    G.sx = (G.sx || 0) + (0.1 * on - (G.sx || 0)) * e; G.sy = (G.sy || 0) + (-0.36 * on * apart * (1 - air) - (G.sy || 0)) * e; cam.shift = [G.sx, G.sy]; }
   else if (p) cam.shift = [0, m.superFreeze > 0 || m.phase !== 'fight' ? -0.3 : -0.45];
   return v;
 }

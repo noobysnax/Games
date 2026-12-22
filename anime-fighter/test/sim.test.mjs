@@ -275,6 +275,10 @@ test('burst pressed during a heavy hit freeze still comes out', () => {
 test('no light-attack loop holds a cornered opponent for ever', () => {
   for (const d of ROSTER) for (const down of [false, true]) for (const gap of [9, 12, 15, 18, 21]) { const m = createMatch({ p1: d.id, p2: 'orrel' }); toFight(m); m.p[0].x = 1450; m.p[1].x = 1540; const l = evs(m, 1200, i => ({ right: !down, down, light: i % gap < 2 }), { block: true }); const top = Math.max(0, ...l.filter(e => e.type === 'hit' && e.side === 1).map(e => e.combo)); assert.ok(top <= 16, `${d.id} ${down} every ${gap}: ${top} hits`); }
 });
+test('EX command grab shares the recharge and keeps the meter when it is not ready', () => {
+  const m = ready({ p1: 'gantry' }), f = m.p[0]; f.meter = 80; f.grabCd = 50; evs(m, 4, i => ({ super: i < 2 })); assert.ok(f.meter >= 80 && f.move?.id !== 'ES');
+  f.grabCd = 0; evs(m, 30); evs(m, 4, i => ({ super: i < 2 })); assert.ok(f.meter < 60 && f.grabCd > 0);
+});
 test('a counter stance never hits someone who is not attacking', () => {
   for (const id of ['orrel', 'lumen']) for (const ex of [false, true]) { const m = ready({ p1: id }); m.p[0].meter = 60; evs(m, 60, i => ({ down: i < 4, [ex ? 'super' : 'special']: i < 2 })); assert.equal(m.p[1].hp, m.p[1].maxHp, id); }
 });

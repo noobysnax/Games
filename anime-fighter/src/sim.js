@@ -96,6 +96,7 @@ function startMove(m, f, id) {
     emit(m, { type: 'super', side: f.side, name: mv.name, id: f.id });
   } else if (mv.ex) {
     if (f.meter < EX_COST) return false;
+    if (mv.kind === 'grab') { if (f.grabCd > 0) return false; f.grabCd = 84; } // shares the clamp's recharge, and costs nothing while it is not ready
     f.meter -= EX_COST; f.stats.ex++;
     emit(m, { type: 'ex', side: f.side, name: mv.name, id: f.id, fx: mv.fx });
   } else if (mv.special) {
