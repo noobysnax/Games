@@ -1,0 +1,40 @@
+# Fly.io settings. Change "app" to your own name, and PUBLIC_URL, CONTACT_EMAIL and MAIL_FROM to your own.
+app = "roomcade"
+primary_region = "iad"
+kill_signal = "SIGTERM"
+kill_timeout = 15
+
+[env]
+  NODE_ENV = "production"
+  DATA_DIR = "/data"
+  PUBLIC_URL = "https://roomcade.fly.dev"
+  SITE_NAME = "Roomcade"
+  CONTACT_EMAIL = "help@example.com"
+  MAIL_FROM = "hello@example.com"
+  CLIENT_IP_HEADER = "fly-client-ip"
+
+[[mounts]]
+  source = "data"
+  destination = "/data"
+
+# Game rooms live in this one machine's memory, so run exactly one and never let it sleep.
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+  [http_service.concurrency]
+    type = "connections"
+    soft_limit = 2000
+    hard_limit = 2500
+  [[http_service.checks]]
+    grace_period = "15s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/healthz"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

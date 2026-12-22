@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Four Lanterns</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%}body{background:#2a1d3f;color:#fff3df;font:600 17px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;overflow:hidden;user-select:none;-webkit-user-select:none}
+h1{margin:0;font-size:26px}#say{min-height:1.4em;font-size:20px;text-align:center}
+#board{--c:min(13vw,12.5vh,92px);display:grid;grid-template-columns:repeat(7,var(--c));background:#48326b;border-radius:14px;padding:6px;touch-action:manipulation}
+.col{display:grid;grid-template-rows:repeat(6,var(--c));border:0;background:none;padding:0;cursor:pointer;border-radius:8px;font:inherit}.col:hover:not(:disabled),.col:focus-visible{background:#64498f;outline:0}.col:disabled{cursor:default}
+.cell{display:grid;place-items:center}.cell i{width:78%;aspect-ratio:1;border-radius:50%;background:#2a1d3f;display:block}
+.cell.a i{background:radial-gradient(circle at 40% 35%,#ffe9a8,#ffb02e 60%,#e07a00);box-shadow:0 0 14px #ffb02e88}.cell.b i{background:radial-gradient(circle at 40% 35%,#d6fff6,#3fd6c0 60%,#13907f);box-shadow:0 0 14px #3fd6c088}
+.cell.new i{animation:fall .3s ease-in}.cell.win i{outline:4px solid #fff;outline-offset:1px}@keyframes fall{from{transform:translateY(calc(var(--c)*-1*var(--d)))}}
+#again{font:800 18px system-ui;border:0;border-radius:10px;background:#ffd23f;color:#2a1d3f;padding:12px 26px;cursor:pointer}#again[hidden]{display:block;visibility:hidden}
+</style></head><body><h1>Four Lanterns</h1><div id="say">Loading</div><div id="board"></div><button id="again" hidden>Play again</button>
+<script>
+(async()=>{
+const A=window.Arcade;if(A)await A.ready;const on=!!A&&A.online,$=i=>document.getElementById(i),B=$('board');
+// The shared state is just the list of moves, plus who sits where. Everyone works out the board from that.
+let S={g:0,first:0,seat:[null,null],m:[]},wins=0,counted=-1,shown=-1;
+const cols=Array.from({length:7},(_,c)=>{const b=document.createElement('button');b.className='col';b.setAttribute('aria-label','Drop in column '+(c+1));for(let r=0;r<6;r++){const d=document.createElement('div');d.className='cell';d.append(document.createElement('i'));b.append(d)}b.onclick=()=>drop(c);B.append(b);return b});
+const grid=m=>{const g=Array.from({length:7},()=>[]);m.forEach((c,i)=>g[c].push(i%2));return g};
+const win=g=>{for(let c=0;c<7;c++)for(let r=0;r<g[c].length;r++)for(const[dc,dr]of[[1,0],[0,1],[1,1],[1,-1]]){const l=[0,1,2,3].map(k=>[c+dc*k,r+dr*k]);if(l.every(([a,b])=>g[a]&&g[a][b]===g[c][r]))return l}return null};
+// seat index whose lantern is played on turn i
+const seatOf=i=>(i+S.first)%2;
+const me=()=>on?S.seat.indexOf(A.me.id):0;
+const nameOf=s=>on?(A.player(S.seat[s])||{name:'Your friend'}).name:s?'Bot':'You';
+const set=n=>{if(on)A.setState('s',n);else{S=n;draw();bot()}};
+function seats(){if(!on||!A.isHost)return;const ids=A.players.map(p=>p.id),seat=S.seat.map(i=>ids.includes(i)?i:null);let ch=seat.some((v,i)=>v!==S.seat[i]);for(const id of ids)if(!seat.includes(id)){const k=seat.indexOf(null);if(k>=0){seat[k]=id;ch=true}}if(ch||!A.state.s){S={...S,seat};A.setState('s',S)}}
+function drop(c){const g=grid(S.m),s=me();if(win(g)||S.m.length===42||g[c].length>5||s<0||seatOf(S.m.length)!==s||(on&&S.seat.includes(null)))return;set({...S,m:[...S.m,c]})}
+function draw(){const g=grid(S.m),w=win(g),full=S.m.length===42,t=seatOf(S.m.length),s=me(),last=S.m[S.m.length-1],key=S.g*100+S.m.length;
+ cols.forEach((b,c)=>{[...b.children].forEach((d,k)=>{const r=5-k,v=g[c][r];d.className='cell'+(v===undefined?'':(v+S.first)%2?' b':' a')+(key!==shown&&c===last&&r===g[c].length-1?' new':'')+(w&&w.some(([a,b2])=>a===c&&b2===r)?' win':'');d.style.setProperty('--d',6-r)});b.disabled=!!w||full||t!==s||g[c].length>5});shown=key;
+ const winner=w?seatOf(S.m.length-1):-1;
+ $('say').textContent=on&&S.seat.includes(null)?'Waiting for a second player. Send them the link!':w?(winner===s?'You win!':nameOf(winner)+(winner===0&&!on?' win':' wins')+'!'):full?'A draw. Nobody got four.':t===s?'Your turn. Get four in a row.':nameOf(t)+(s<0?'’s turn':' is thinking');
+ if((w||full)&&counted!==S.g){counted=S.g;if(winner===s&&s>=0){wins++;A&&A.score(wins)}}
+ $('again').hidden=!(w||full)||s<0}
+$('again').onclick=()=>set({...S,g:S.g+1,first:1-S.first,m:[]});
+// ---- bot ----
+function rate(m,depth,mine){const g=grid(m);if(win(g))return mine?-100-depth:100+depth;if(!depth||m.length===42){let v=0;for(let i=0;i<m.length;i++)v+=((i+S.first)%2===1?1:-1)*(3-Math.abs(3-m[i]))*.1;return v}
+ let best=mine?-1e9:1e9;for(const c of[3,2,4,1,5,0,6]){if(g[c].length>5)continue;const v=rate([...m,c],depth-1,!mine);best=mine?Math.max(best,v):Math.min(best,v)}return best}
+function bot(){if(on||win(grid(S.m))||S.m.length===42||seatOf(S.m.length)!==1)return;const at=S;setTimeout(()=>{if(S!==at)return;const g=grid(S.m);let best=-1e9,pick=3;for(const c of[3,2,4,1,5,0,6]){if(g[c].length>5)continue;const v=rate([...S.m,c],3,false)+Math.random()*.6;if(v>best){best=v;pick=c}}set({...S,m:[...S.m,pick]})},550)}
+if(on){A.on('state',(k,v)=>{if(k==='s'&&v){S=v;draw()}});for(const e of['join','leave','host','room'])A.on(e,()=>{if(A.state.s)S=A.state.s;seats();draw()});if(A.state.s)S=A.state.s;seats()}
+draw();
+})();
+</script></body></html>

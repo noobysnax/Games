@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Comet Catchers</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#0d1238;color:#fff;font:600 16px/1.35 system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;left:12px;top:max(10px,env(safe-area-inset-top));pointer-events:none;text-shadow:0 1px 3px #000;font-size:15px}
+#time{position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
+#card{position:fixed;inset:0;display:grid;place-items:center;background:#0d1238cc;padding:20px}#card>div{max-width:400px;text-align:center}
+h1{font-size:40px;margin:0 0 10px;line-height:1}button{font:800 20px system-ui;border:0;border-radius:10px;background:#ffd23f;color:#1b1f5e;padding:14px 30px;margin-top:14px;cursor:pointer}
+#dash{position:fixed;right:max(20px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));width:88px;height:88px;border-radius:50%;margin:0;opacity:.9;touch-action:none}
+.row{display:flex;gap:8px;align-items:center;margin:2px 0}.dot{width:12px;height:12px;border-radius:50%}[hidden]{display:none!important}
+</style></head><body>
+<canvas id="c"></canvas><div id="hud"></div><div id="time"></div><button id="dash" hidden>Dash</button>
+<div id="card"><div><h1>Comet Catchers</h1><p>Grab comets for points. Gold ones are worth 5. Dash into another player to knock 3 comets out of them.</p><p>Move with WASD, arrow keys or by dragging. Dash with Space or the Dash button.</p><button id="go">Play</button></div></div>
+<script>
+(async()=>{
+const A=window.Arcade; if(A) await A.ready;
+const on=!!A&&A.online, W=1600,H=1000,R=26,ROUND=90, $=i=>document.getElementById(i);
+const COL=['#ff5c8a','#2ec4b6','#8f8bff','#ff9a3d','#4cc3ff','#d08bff','#9be564','#ffd27a'];
+const c=$('c'),x=c.getContext('2d'); let vw,vh,dpr;
+const fit=()=>{dpr=Math.min(2,devicePixelRatio||1);vw=innerWidth;vh=innerHeight;c.width=vw*dpr;c.height=vh*dpr}; addEventListener('resize',fit);fit();
+const rnd=(a,b)=>a+Math.random()*(b-a), stars=Array.from({length:160},()=>[rnd(0,W),rnd(0,H),rnd(.6,2.2)]);
+const host=()=>!on||A.isHost;
+// ---- sound ----
+let ac;const beep=(f,d=.09,t='sine',v=.12)=>{if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type=t;o.frequency.setValueAtTime(f,ac.currentTime);o.frequency.exponentialRampToValueAtTime(f*1.5,ac.currentTime+d);g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)};
+// ---- players. Each one runs its own movement; the host owns comets, hits and the score. ----
+const P=new Map(); const mk=(id,name,color,bot)=>({id,name,color,bot,x:rnd(200,W-200),y:rnd(200,H-200),vx:0,vy:0,dash:0,cool:0,stun:0,tx:null,ty:null,tag:0});
+const meId=on?A.me.id:'me';
+const sync=()=>{const ids=new Set();const list=on?A.players:[{id:'me',name:'You',color:0},{id:'b1',name:'Bot Nova',color:1,bot:1},{id:'b2',name:'Bot Pip',color:3,bot:1},{id:'b3',name:'Bot Orbit',color:4,bot:1}];
+ // Colors can repeat between accounts, so give each player in the room a different one.
+ const used=new Set();for(const p of list){ids.add(p.id);if(!P.has(p.id))P.set(p.id,mk(p.id,p.name,p.color,p.bot));let k=p.color%8;while(used.has(k)&&used.size<8)k=(k+1)%8;used.add(k);P.get(p.id).color=k}
+ for(const id of [...P.keys()])if(!ids.has(id))P.delete(id)};
+let G={end:0,over:false,score:{},comets:[]}, clock=0, playing=false, cid=1; // clock is seconds left, ticked by the host
+const spawn=(px,py)=>({i:cid++,x:px??rnd(60,W-60),y:py??rnd(60,H-60),g:px===undefined&&Math.random()<.1?1:0});
+const newRound=()=>{G={over:false,score:{},comets:Array.from({length:24},()=>spawn())};clock=ROUND;push()};
+const pack=()=>({o:G.over,s:G.score,c:G.comets.map(k=>[k.i,Math.round(k.x),Math.round(k.y),k.g]),t:clock});
+const push=()=>{if(on&&A.isHost)A.send({w:pack()})};
+const load=w=>{const was=G.over,mine=G.score[meId]||0;G={over:w.o,score:w.s,comets:w.c.map(([i,x,y,g])=>({i,x,y,g}))};clock=w.t;cid=Math.max(cid,...G.comets.map(k=>k.i+1),1);const d=(w.s[meId]||0)-mine;if(d>0)beep(d>4?900:600);if(d<0)beep(140,.25,'sawtooth');if(!was&&G.over)finish();if(was&&!G.over)hide()};
+sync();
+if(on){
+ A.on('join',()=>{sync();push()});A.on('leave',p=>{sync();if(host())delete G.score[p.id]});A.on('room',sync);A.on('host',()=>push());A.on('offline',()=>{$('hud').textContent='Connection lost'});
+ A.on('message',(m,from)=>{const p=P.get(from.id);
+  if(m.p&&p){[p.tx,p.ty,p.vx,p.vy]=m.p;p.dash=m.p[4]?.15:0;if(p.fresh===undefined){p.fresh=1;p.x=p.tx;p.y=p.ty}}
+  if(m.w&&from.id!==meId)load(m.w); if(m.hit===meId){const q=P.get(meId);q.stun=.6;q.vx=m.vx;q.vy=m.vy}
+  if(m.again&&host()&&G.over)newRound(); if(m.hi&&host())push()});
+}
+// ---- input ----
+const keys={},drag={on:false,id:null,x:0,y:0,cx:0,cy:0};let wantDash=false;
+addEventListener('keydown',e=>{keys[e.code]=1;if(e.code==='Space'){if(!e.repeat)wantDash=true}if(/Arrow|Space/.test(e.code))e.preventDefault()});addEventListener('keyup',e=>{keys[e.code]=0});addEventListener('blur',()=>{for(const k in keys)keys[k]=0});
+c.addEventListener('pointerdown',e=>{if(drag.on)return;Object.assign(drag,{on:true,id:e.pointerId,x:e.clientX,y:e.clientY,cx:e.clientX,cy:e.clientY})});addEventListener('pointermove',e=>{if(e.pointerId===drag.id){drag.cx=e.clientX;drag.cy=e.clientY}});
+for(const n of['pointerup','pointercancel'])addEventListener(n,e=>{if(e.pointerId===drag.id){drag.on=false;drag.id=null}});
+$('dash').addEventListener('pointerdown',e=>{e.preventDefault();wantDash=true});
+const aim=()=>{let dx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),dy=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);
+ if(drag.on){const ax=drag.cx-drag.x,ay=drag.cy-drag.y,d=Math.hypot(ax,ay);if(d>8){dx=ax/Math.max(d,50);dy=ay/Math.max(d,50)}}const l=Math.hypot(dx,dy);return l>1?[dx/l,dy/l]:[dx,dy]};
+const drive=(p,dx,dy,dash,dt)=>{p.cool-=dt;p.stun-=dt;p.dash-=dt;if(p.stun>0){dx=dy=0}const moving=Math.hypot(dx,dy)>.1;
+ if(dash&&p.cool<=0&&p.stun<=0&&moving){const l=Math.hypot(dx,dy);p.vx=dx/l*900;p.vy=dy/l*900;p.dash=.22;p.cool=1.6;if(p.id===meId)beep(220,.15,'triangle')}
+ const k=p.dash>0?1.2:6;p.vx+=(dx*390-p.vx)*Math.min(1,k*dt);p.vy+=(dy*390-p.vy)*Math.min(1,k*dt);p.x+=p.vx*dt;p.y+=p.vy*dt;
+ if(p.x<R||p.x>W-R){p.x=Math.min(W-R,Math.max(R,p.x));p.vx*=-.5}if(p.y<R||p.y>H-R){p.y=Math.min(H-R,Math.max(R,p.y));p.vy*=-.5}};
+const think=p=>{if(!p.goal||!G.comets.includes(p.goal)||Math.random()<.01){let b=1e9;for(const k of G.comets){const d=Math.hypot(k.x-p.x,k.y-p.y)*rnd(.7,1.5)/(k.g?3:1);if(d<b){b=d;p.goal=k}}}
+ if(!p.goal)return[0,0,0];const dx=p.goal.x-p.x,dy=p.goal.y-p.y,d=Math.hypot(dx,dy)||1;return[dx/d*.8,dy/d*.8,Math.random()<.006]};
+// ---- host rules ----
+let sendW=0;
+const rules=dt=>{if(G.over)return;clock-=dt;let ch=false;
+ for(const p of P.values()){for(let i=G.comets.length-1;i>=0;i--){const k=G.comets[i];if(Math.hypot(k.x-p.x,k.y-p.y)<R+16){G.comets.splice(i,1);G.score[p.id]=(G.score[p.id]||0)+(k.g?5:1);if(p.id===meId)beep(k.g?900:600);ch=true}}
+  p.tag-=dt;
+  if(p.dash>0)for(const q of P.values())if(q!==p&&q.tag<=0&&Math.hypot(q.x-p.x,q.y-p.y)<R*2+14){q.tag=1.2;const l=Math.hypot(p.vx,p.vy)||1,vx=p.vx/l*700,vy=p.vy/l*700,n=Math.min(3,G.score[q.id]||0);G.score[q.id]=(G.score[q.id]||0)-n;
+   for(let i=0;i<n;i++)G.comets.push(spawn(Math.min(W-40,Math.max(40,q.x+rnd(-130,130))),Math.min(H-40,Math.max(40,q.y+rnd(-130,130)))));
+   if(q.id===meId||q.bot){q.stun=.6;q.vx=vx;q.vy=vy;if(q.id===meId)beep(140,.25,'sawtooth')}else if(on)A.send({hit:q.id,vx,vy},q.id);ch=true}}
+ while(G.comets.length<24){G.comets.push(spawn());ch=true}
+ if(clock<=0){clock=0;G.over=true;ch=true;finish()}
+ sendW-=dt;if(ch||sendW<=0){sendW=1;push()}};
+// ---- screens ----
+const hide=()=>{if(playing)$('card').hidden=true};
+function finish(){if(!playing)return;const l=[...P.values()].sort((a,b)=>(G.score[b.id]||0)-(G.score[a.id]||0)),mine=G.score[meId]||0;if(A)A.score(mine);
+ const d=$('card').firstElementChild;d.replaceChildren();const h=document.createElement('h1');h.textContent=l[0].id===meId?'You win!':l[0].name+' wins';d.append(h);
+ for(const p of l){const e=document.createElement('p');e.style.margin='4px';e.textContent=p.name+(on&&p.id===meId?' (you)':'')+': '+(G.score[p.id]||0);d.append(e)}
+ const b=document.createElement('button');b.textContent='Play again';b.onclick=()=>{if(host())newRound();else A.send({again:1});if(host())hide()};d.append(b);$('card').hidden=false}
+$('go').onclick=()=>{try{ac=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}playing=true;$('card').hidden=true;$('dash').hidden=!matchMedia('(pointer:coarse)').matches;if(G.over)finish()};
+if(host())newRound();else A.send({hi:1});
+// ---- loop ----
+let last=performance.now(),sendP=0,hudT=0;
+function frame(t){requestAnimationFrame(frame);const dt=Math.min(.05,(t-last)/1000);last=t;
+ const me=P.get(meId);if(me&&playing&&!G.over){const[a,b]=aim();drive(me,a,b,wantDash,dt)}wantDash=false;
+ for(const p of P.values()){if(p.bot&&!G.over){const[a,b,d]=think(p);drive(p,a,b,d,dt)}else if(p.id!==meId&&p.tx!==null){p.dash-=dt;p.tx+=p.vx*dt;p.ty+=p.vy*dt;p.x+=(p.tx-p.x)*Math.min(1,14*dt);p.y+=(p.ty-p.y)*Math.min(1,14*dt)}}
+ if(host()){if(playing||on)rules(dt)}else if(!G.over)clock=Math.max(0,clock-dt);
+ sendP-=dt;if(on&&me&&playing&&sendP<=0){sendP=1/15;A.send({p:[Math.round(me.x),Math.round(me.y),Math.round(me.vx),Math.round(me.vy),me.dash>0?1:0]})}
+ draw(t/1000,me);hudT-=dt;if(hudT<=0){hudT=.2;hud()}}
+function hud(){$('time').textContent=Math.ceil(clock);const h=$('hud');h.replaceChildren();for(const p of [...P.values()].sort((a,b)=>(G.score[b.id]||0)-(G.score[a.id]||0))){const r=document.createElement('div');r.className='row';const d=document.createElement('span');d.className='dot';d.style.background=COL[p.color];r.append(d,(G.score[p.id]||0)+'  '+p.name);h.append(r)}}
+function draw(t,me){const s=Math.max(Math.min(vw/W,vh/H),Math.max(vw,vh)/1300),px=me?me.x:W/2,py=me?me.y:H/2;
+ const cl=(p,v,w)=>w*s<=v?(v-w*s)/2:Math.min(0,Math.max(v-w*s,v/2-p*s));const ox=cl(px,vw,W),oy=cl(py,vh,H);
+ x.setTransform(dpr,0,0,dpr,0,0);x.fillStyle='#070a24';x.fillRect(0,0,vw,vh);x.translate(ox,oy);x.scale(s,s);x.fillStyle='#141a52';x.fillRect(0,0,W,H);
+ x.fillStyle='#fff';for(const[a,b,r]of stars){x.globalAlpha=.25+.3*Math.sin(t+a);x.fillRect(a,b,r,r)}x.globalAlpha=1;x.strokeStyle='#6d72e8';x.lineWidth=6;x.strokeRect(3,3,W-6,H-6);
+ for(const k of G.comets){const b=Math.sin(t*4+k.i)*3;x.save();x.translate(k.x,k.y+b);x.fillStyle=k.g?'#ffd23f':'#bfe9ff';x.globalAlpha=.25;x.beginPath();x.arc(0,0,k.g?28:20,0,7);x.fill();x.globalAlpha=1;x.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5+t*(k.g?1.5:.6),r=(i%2?.48:1)*(k.g?19:13);x.lineTo(Math.cos(a)*r,Math.sin(a)*r)}x.fill();x.restore()}
+ for(const p of P.values()){if(p.dash>0){x.globalAlpha=.3;x.fillStyle=COL[p.color];for(let i=1;i<4;i++){x.beginPath();x.arc(p.x-p.vx*.02*i,p.y-p.vy*.02*i,R*(1-i*.15),0,7);x.fill()}x.globalAlpha=1}
+  x.fillStyle=COL[p.color];x.beginPath();x.arc(p.x,p.y,R,0,7);x.fill();if(p.id===meId){x.strokeStyle='#fff';x.lineWidth=4;x.stroke()}
+  const l=Math.hypot(p.vx,p.vy)||1,ex=p.vx/l*7*Math.min(1,l/60),ey=p.vy/l*7*Math.min(1,l/60);for(const e of[-9,9]){x.fillStyle='#fff';x.beginPath();x.arc(p.x+e+ex*.6,p.y-4+ey*.6,7,0,7);x.fill();x.fillStyle='#12153f';x.beginPath();x.arc(p.x+e+ex,p.y-4+ey,3.4,0,7);x.fill()}
+  x.fillStyle='#fff';x.font='700 19px system-ui';x.textAlign='center';x.fillText(p.name,p.x,p.y-R-10)}
+ if(drag.on){x.setTransform(dpr,0,0,dpr,0,0);x.strokeStyle='#ffffff88';x.lineWidth=3;x.beginPath();x.arc(drag.x,drag.y,50,0,7);x.stroke();const d=Math.hypot(drag.cx-drag.x,drag.cy-drag.y)||1,m=Math.min(50,d);x.fillStyle='#ffffffaa';x.beginPath();x.arc(drag.x+(drag.cx-drag.x)/d*m,drag.y+(drag.cy-drag.y)/d*m,20,0,7);x.fill()}}
+requestAnimationFrame(frame);
+})();
+</script></body></html>

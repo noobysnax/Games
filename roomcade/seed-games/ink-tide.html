@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ink Tide</title>
+<style>*{box-sizing:border-box}html,body{margin:0;height:100%}body{background:#fdf6e3;color:#22313f;font:600 17px/1.4 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;overflow:hidden;user-select:none;-webkit-user-select:none;padding:10px}
+h1{font-size:28px;margin:0}header{display:flex;gap:22px;align-items:baseline}canvas{width:min(92vw,62vh,560px);aspect-ratio:1;border-radius:12px;touch-action:manipulation;cursor:pointer}
+#p{display:flex;gap:10px}#p button{width:min(13vw,62px);aspect-ratio:1;border-radius:50%;border:4px solid #fff;box-shadow:0 1px 5px #0004;cursor:pointer;font:800 18px system-ui;color:#fff;text-shadow:0 1px 2px #0008}#p button:disabled{opacity:.3}
+#s{min-height:2.8em;text-align:center;max-width:34em}#n{font:800 17px system-ui;border:0;border-radius:9px;background:#22313f;color:#fff;padding:11px 24px;cursor:pointer}</style></head>
+<body><header><h1>Ink Tide</h1><span id="l"></span><span id="t"></span></header><canvas id="c"></canvas><div id="p"></div><div id="s"></div><button id="n" hidden>Next level</button>
+<script>
+const $=i=>document.getElementById(i),C=['#e4572e','#2e86ab','#f2b134','#57a773','#8e5ea2','#f28fad'],c=$('c'),x=c.getContext('2d');c.width=c.height=840;
+let L=Math.max(1,+localStorage.getItem('level')||1),N,G,left,busy=false,anim=null,state='play';
+// Simple repeatable random numbers, so every player gets the same level 7.
+const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/2**32};
+const flood=(g,col)=>{const n=Math.sqrt(g.length),o=g[0],q=[0],seen=new Set([0]);while(q.length){const i=q.pop(),r=i/n|0,k=i%n;for(const[a,b]of[[r-1,k],[r+1,k],[r,k-1],[r,k+1]]){const j=a*n+b;if(a>=0&&b>=0&&a<n&&b<n&&!seen.has(j)&&g[j]===o){seen.add(j);q.push(j)}}}if(col!==undefined)for(const i of seen)g[i]=col;return seen};
+// Par: how many moves a greedy player needs. Playing that well plus a small cushion always solves the level.
+const par=g=>{g=[...g];let m=0;while(g.some(v=>v!==g[0])&&m<99){let b=-1,bc=0;for(let k=0;k<6;k++){if(k===g[0])continue;const h=[...g];flood(h,k);const s=flood(h).size;if(s>b){b=s;bc=k}}flood(g,bc);m++}return m};
+function start(){N=Math.min(16,6+Math.floor((L-1)/2));const r=rng(L*7919);G=Array.from({length:N*N},()=>r()*6|0);left=par(G)+Math.max(0,3-Math.floor(L/6));state='play';$('n').hidden=true;$('s').textContent=L===1?'Start in the top left corner. Pick a color to spread the ink. Turn the whole board one color.':'';hud();draw()}
+function hud(){$('l').textContent='Level '+L;$('t').textContent=left+(left===1?' move left':' moves left');[...$('p').children].forEach((b,i)=>b.disabled=state!=='play'||i===G[0])}
+function draw(k=1,area,from){const s=840/N;x.clearRect(0,0,840,840);G.forEach((v,i)=>{const r=i/N|0,q=i%N;x.fillStyle=C[v];if(area&&area.has(i)&&(r+q)/(2*N)>k)x.fillStyle=C[from];x.fillRect(q*s,r*s,s+1,s+1)});x.fillStyle='#fff';x.beginPath();x.arc(s*.5,s*.5,s*.16,0,7);x.fill()}
+let ac;const tone=f=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.12,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.3);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.3)}catch(e){}};
+function pick(k){if(state!=='play'||k===G[0])return;const from=G[0],a=flood(G,k);left--;tone(220+a.size/G.length*440);cancelAnimationFrame(anim);const t0=performance.now();(function f(t){const p=Math.max(0,Math.min(1,(t-t0)/260));draw(p,a,from);if(p<1)anim=requestAnimationFrame(f)})(t0);
+ if(G.every(v=>v===G[0])){state='won';window.Arcade&&Arcade.score(L);L++;localStorage.setItem('level',L);$('s').textContent='Solved!';$('n').textContent='Next level';$('n').hidden=false}
+ else if(left<=0){state='lost';$('s').textContent='Out of moves. Look for the color that touches your ink the most.';$('n').textContent='Try again';$('n').hidden=false}hud()}
+C.forEach((k,i)=>{const b=document.createElement('button');b.style.background=k;b.textContent=i+1;b.setAttribute('aria-label','Color '+(i+1));b.onclick=()=>pick(i);$('p').append(b)});
+c.onclick=e=>{const r=c.getBoundingClientRect(),q=Math.floor((e.clientX-r.left)/r.width*N),w=Math.floor((e.clientY-r.top)/r.height*N);const v=G[w*N+q];if(v!==undefined)pick(v)};
+addEventListener('keydown',e=>{if(e.key>='1'&&e.key<='6')pick(e.key-1);if((e.key==='Enter'||e.key===' ')&&!$('n').hidden&&document.activeElement!==$('n')){e.preventDefault();start()}});$('n').onclick=start;start();
+</script></body></html>

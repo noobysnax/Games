@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tower Tap</title>
+<style>*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,sans-serif;user-select:none;-webkit-user-select:none}canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#n{position:fixed;top:7vh;width:100%;text-align:center;font-size:76px;font-weight:800;color:#fff;pointer-events:none;text-shadow:0 2px 0 #0003}
+#m{position:fixed;inset:auto 0 9vh;text-align:center;color:#fff;font-weight:700;font-size:20px;pointer-events:none;text-shadow:0 1px 4px #0006;line-height:1.5}</style></head>
+<body><canvas id="c"></canvas><div id="n"></div><div id="m"></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),N=document.getElementById('n'),M=document.getElementById('m');let w,h,d;
+const fit=()=>{d=Math.min(2,devicePixelRatio||1);w=innerWidth;h=innerHeight;c.width=w*d;c.height=h*d};addEventListener('resize',fit);fit();
+const BH=26,SIZE=170;let T,mv,cam=0,bits=[],mode='start',score=0,streak=0,best=+(localStorage.getItem('best')||0),flash=0,ac,t0=0;
+const hue=i=>(200+i*7)%360;
+function reset(){T=[{x:0,z:0,w:SIZE,l:SIZE,y:0}];bits=[];score=0;streak=0;cam=0;next();mode='play';N.textContent='0';M.textContent=''}
+function next(){const p=T[T.length-1],ax=T.length%2?'x':'z';mv={x:p.x,z:p.z,w:p.w,l:p.l,y:T.length,ax,dir:1};mv[ax]=-260;mv.v=230+Math.min(230,T.length*6)}
+const tone=(f,v=.14,l=.22)=>{if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+l);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+l)};
+function tap(){if(!ac){try{ac=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}
+ if(mode==='start')return reset();if(mode==='over'){if(performance.now()-t0>500)reset();return}
+ const p=T[T.length-1],a=mv.ax,s=a==='x'?'w':'l',off=mv[a]-p[a],over=mv[s]-Math.abs(off);
+ if(over<=0){bits.push({...mv,vy:0,y:mv.y*BH});mode='over';t0=performance.now();tone(110,.2,.6);if(score>best){best=score;localStorage.setItem('best',best)}window.Arcade&&Arcade.score(score);M.innerHTML='Best: '+best+'<br>Tap to play again';mv=null;return}
+ if(Math.abs(off)<5){mv[a]=p[a];streak++;flash=1;if(streak>4){mv.w=Math.min(SIZE,mv.w+8);mv.l=Math.min(SIZE,mv.l+8)}tone(330*2**(Math.min(streak,14)/12),.18,.35)}
+ else{streak=0;const cut={...mv};cut[s]=Math.abs(off);cut[a]=mv[a]+Math.sign(off)*over/2;cut.y=mv.y*BH;cut.vy=0;bits.push(cut);mv[s]=over;mv[a]=p[a]+off/2;tone(200)}
+ T.push(mv);score++;N.textContent=score;next()}
+addEventListener('pointerdown',e=>{e.preventDefault();tap()});addEventListener('keydown',e=>{if((e.code==='Space'||e.code==='Enter')&&!e.repeat){e.preventDefault();tap()}});
+function box(b,y,i,al=1){const k=Math.min(1,w/430,h/620)*1.05,cx=w/2,cy=h*.66+cam*k,P=(X,Y,Z)=>[cx+(X-Z)*.866*k,cy+(X+Z)*.5*k-Y*k];const X=b.w/2,Z=b.l/2,q=(pts,f)=>{x.fillStyle=f;x.beginPath();pts.forEach(p=>x.lineTo(...p));x.closePath();x.fill()};x.globalAlpha=al;const H=hue(i),t=y+BH;
+ q([P(b.x-X,t,b.z-Z),P(b.x+X,t,b.z-Z),P(b.x+X,t,b.z+Z),P(b.x-X,t,b.z+Z)],`hsl(${H} 75% 68%)`);q([P(b.x-X,t,b.z+Z),P(b.x+X,t,b.z+Z),P(b.x+X,y,b.z+Z),P(b.x-X,y,b.z+Z)],`hsl(${H} 62% 50%)`);q([P(b.x+X,t,b.z-Z),P(b.x+X,t,b.z+Z),P(b.x+X,y,b.z+Z),P(b.x+X,y,b.z-Z)],`hsl(${H} 62% 40%)`);x.globalAlpha=1}
+let last=performance.now();
+function loop(t){requestAnimationFrame(loop);const dt=Math.min(.04,(t-last)/1000);last=t;
+ if(mode==='play'&&mv){mv[mv.ax]+=mv.v*mv.dir*dt;if(mv[mv.ax]>260){mv[mv.ax]=260;mv.dir=-1}if(mv[mv.ax]<-260){mv[mv.ax]=-260;mv.dir=1}}
+ const goal=Math.max(0,(T.length-3)*BH);cam+=(goal-cam)*Math.min(1,6*dt);flash=Math.max(0,flash-dt*3);
+ x.setTransform(d,0,0,d,0,0);const g=x.createLinearGradient(0,0,0,h),H=hue(T.length);g.addColorStop(0,`hsl(${H+40} 60% 32%)`);g.addColorStop(1,`hsl(${H} 55% ${58+flash*10}%)`);x.fillStyle=g;x.fillRect(0,0,w,h);
+ for(let i=1;i<14;i++)box({x:0,z:0,w:SIZE,l:SIZE},-i*BH,-i,Math.max(0,1-i/14));
+ const from=Math.max(0,T.length-22);for(let i=from;i<T.length;i++)box(T[i],T[i].y*BH,i);
+ for(const b of bits){b.vy-=900*dt;b.y+=b.vy*dt;box(b,b.y,T.length,.9)}bits=bits.filter(b=>b.y>cam-900);if(mode==='play'&&mv)box(mv,mv.y*BH,T.length)}
+T=[{x:0,z:0,w:SIZE,l:SIZE,y:0}];N.textContent='Tower Tap';N.style.fontSize='';M.innerHTML='Tap or press Space to drop each block.<br>Line it up perfectly to keep it whole.<br>Tap to start';requestAnimationFrame(loop);
+</script></body></html>

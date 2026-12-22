@@ -1,0 +1,27 @@
+{
+  "name": "roomcade",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A place to post, play and share games made with AI.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "seed": "node tools/seed.js",
+    "test": "node --test --test-reporter=spec test/*.test.js",
+    "test:browser": "node test/browser.mjs"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/multipart": "^10.1.10",
+    "@fastify/static": "^11.0.0",
+    "better-sqlite3": "^13.2.0",
+    "fastify": "^5.12.10",
+    "fflate": "^0.8.4",
+    "nodemailer": "^10.6.10",
+    "ws": "^8.23.4"
+  }
+}
