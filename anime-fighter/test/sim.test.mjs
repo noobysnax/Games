@@ -279,6 +279,31 @@ test('EX command grab shares the recharge and keeps the meter when it is not rea
   const m = ready({ p1: 'gantry' }), f = m.p[0]; f.meter = 80; f.grabCd = 50; evs(m, 4, i => ({ super: i < 2 })); assert.ok(f.meter >= 80 && f.move?.id !== 'ES');
   f.grabCd = 0; evs(m, 30); evs(m, 4, i => ({ super: i < 2 })); assert.ok(f.meter < 60 && f.grabCd > 0);
 });
+test('an eased opponent plays full matches at every step', () => {
+  for (const l of ['easy', 'normal', 'hard', 'boss']) for (const ease of [0.34, 0.68, 1]) { const m = createMatch({ p1: 'juno', p2: 'halla', seed: 4 }), a = createAI('normal'), b = createAI(l, { ease }); assert.ok(Number.isInteger(b.cfg.react)); let n = 0; while (m.phase !== 'matchEnd' && n++ < 24000) step(m, { p1: aiInput(m, 0, a), p2: aiInput(m, 1, b) }); assert.equal(m.phase, 'matchEnd'); }
+});
+// ---- feel: these protect the controls from later tuning ----
+test('a follow-up tapped during the hit freeze still comes out', () => {
+  const m = ready({ p1: 'halla' }), f = m.p[0]; m.p[1].x = f.x + 90; let n = 0, seen = false;
+  for (let i = 0; i < 80; i++) { const press = i < 2 || (m.hitstop > 0 && f.moveHit && n++ < 1); step(m, { p1: { ...emptyInput(), light: press }, p2: emptyInput() }); seen ||= f.move?.id === 'L2'; }
+  assert.ok(n > 0 && seen);
+});
+test('presses do not expire in a long freeze', () => {
+  const m = ready({ p1: 'juno' }), f = m.p[0]; m.hitstop = 25; step(m, { p1: { ...emptyInput(), heavy: true }, p2: emptyInput() });
+  for (let i = 0; i < 30; i++) step(m, { p1: emptyInput(), p2: emptyInput() }); assert.equal(f.move?.id, 'H');
+});
+test('a move keeps the direction held when it was pressed', () => {
+  const m = ready({ p1: 'juno' }), f = m.p[0]; m.hitstop = 6; step(m, { p1: { ...emptyInput(), heavy: true, down: true }, p2: emptyInput() });
+  for (let i = 0; i < 8; i++) step(m, { p1: emptyInput(), p2: emptyInput() }); assert.equal(f.move?.id, 'LH');
+});
+test('dash flows into a run, a jump or a guard', () => {
+  const go = (then) => { const m = ready({ p1: 'juno' }), f = m.p[0]; f.x = 200; m.p[1].x = 1000; for (let i = 0; i < 20; i++) step(m, { p1: { ...emptyInput(), right: true, dash: i === 0 ? 1 : 0, ...(i > 6 ? then : {}) }, p2: emptyInput() }); return f; };
+  const r = go({}); assert.ok(r.run && r.vx > 7); const j = go({ up: true }); assert.ok(j.y > 0 && j.vx > 7); assert.ok(go({ block: true }).blocking);
+});
+test('pressing a button gets up sooner', () => {
+  const t = inp => { const m = ready({ p1: 'juno' }), f = m.p[0]; f.state = 'down'; f.timer = 34; let n = 0; while (f.state === 'down') { step(m, { p1: { ...emptyInput(), ...(n % 4 < 2 ? inp : {}) }, p2: emptyInput() }); n++; } return n; };
+  assert.ok(t({ light: true }) <= t({}) - 12);
+});
 test('command grab misses a standing opponent beyond its reach', () => {
   const m = ready({ p1: 'gantry' }); m.p[0].x = 700; m.p[1].x = 860; evs(m, 60, i => ({ special: i < 2 })); assert.equal(m.p[1].hp, m.p[1].maxHp);
 });

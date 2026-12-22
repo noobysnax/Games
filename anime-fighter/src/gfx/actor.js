@@ -2,7 +2,7 @@
 import { mesh } from './gl.js';
 import { buildFighter, FACE } from './model.js';
 import { B, MAX_BONES } from './rig.js';
-import { P, STANCE, evalPose, lerpPose } from './anim.js';
+import { P, STANCE, evalPose } from './anim.js';
 import { mat, mmul, euler, basis, xf, xd, add, sub, mul, dot, cross, norm, len, clamp, smooth, TAU } from './math.js';
 
 const M = () => mat();
@@ -12,7 +12,7 @@ export class Actor {
     this.gl = gl; this.id = id; this.pal = pal; const m = buildFighter(id, pal); this.model = m; this.rig = m.rig; this.colors = m.pal;
     this.mesh = mesh(gl, m.data); this.tex = faceTexture(gl, m.face);
     this.bones = Array.from({ length: MAX_BONES }, M); this.skin = new Float32Array(MAX_BONES * 12);
-    this.world = M(); this.cur = Float32Array.from(STANCE[id]); this.from = Float32Array.from(this.cur); this.goal = new Float32Array(P.N);
+    this.world = M(); this.cur = Float32Array.from(STANCE[id]); this.off = new Float32Array(P.N); this.vo = new Float32Array(P.N); this.spd = new Float32Array(P.N); this.old = Float32Array.from(this.cur); this.goal = new Float32Array(P.N);
     this.mem = { walk: 0 }; this.key = ''; this.bt = 1; this.bl = 1; this.face = 0; this.blink = 2; this.fresh = true; this.scale = 1;
     this.ext = [[], [], [], [], [], []]; this.vel = [0, 0, 0, 0, 0]; this.flash = 0; this.aura = 0; this.fade = 1; this.pos = [0, 0, 0]; this.dir = 1;
     const R = this.rig; this.ky = R.rest[B.uaL][1] / 1.4; this.kz = (R.ua + R.fa) / 0.52; this.kl = R.rest[0][1] / 0.975; this.kx = Math.max(1, R.o.sh / 0.185); this.kh = Math.max(1, R.o.hipw / 0.095);
@@ -26,16 +26,22 @@ export class Actor {
   // f: sim fighter (or a lookalike), t: seconds, dt: seconds of animation time to advance, al: sub-frame 0..1
   update(f, t, dt, al = 1, opt = {}) {
     const s = this.mem; const fr = dt * 60;
-    if (f.state === 'walk') s.walk += Math.abs(f.vx) * fr * 0.0168 / this.kl * (Math.sign(f.vx) === f.facing ? 1 : 1);
+    if (f.state === 'walk') s.walk += Math.abs(f.vx) * fr * (f.run ? 0.0128 : 0.0168) / this.kl * (Math.sign(f.vx) === f.facing ? 1 : 1);
     evalPose(this.goal, f, s, t, al - 1);
-    const key = f.state + (f.state === 'attack' ? f.move?.id + (f.stats?.swings || '') + (f.mf < this.lastMf ? 'n' + (this.nk = (this.nk || 0) + 1) : 'n' + (this.nk || 0)) : f.state === 'hitstun' ? (s.hits || 0) : '');
+    const key = f.state + (f.run ? 'run' : '') + (f.state === 'attack' ? f.move?.id + (f.stats?.swings || '') + (f.mf < this.lastMf ? 'n' + (this.nk = (this.nk || 0) + 1) : 'n' + (this.nk || 0)) : f.state === 'hitstun' ? (s.hits || 0) : '');
     this.lastMf = f.state === 'attack' ? f.mf : 0;
     if (key !== this.key) {
-      this.key = key; this.from.set(this.cur); this.bt = 0; this.bl = Math.max(1, s.bl);
-      for (const i of [P.fp, P.fy]) this.from[i] -= Math.round((this.from[i] - this.goal[i]) / TAU) * TAU; // take the short way round
+      // keep the motion that was already there: carry the pose and its speed over, and let the difference die out
+      this.key = key; this.bt = 0; this.bl = Math.max(1, s.bl); const w = 3.4 / Math.max(2.4, this.bl);
+      for (let i = 0; i < P.N; i++) {
+        let d = this.cur[i] - this.goal[i]; if (i === P.fp || i === P.fy) d -= Math.round(d / TAU) * TAU; // take the short way round
+        const lim = Math.abs(d) * w + 0.004; this.off[i] = d; this.vo[i] = clamp(this.spd[i], -lim, lim) + w * d;
+      }
     }
-    this.bt = Math.min(1, this.bt + fr / this.bl);
-    if (this.fresh || opt.snap) { this.cur.set(this.goal); this.bt = 1; } else lerpPose(this.cur, this.from, this.goal, smooth(this.bt));
+    this.bt += fr; const w = 3.4 / Math.max(2.4, this.bl), e0 = Math.exp(-w * this.bt);
+    if (this.fresh || opt.snap) { this.off.fill(0); this.vo.fill(0); }
+    this.old.set(this.cur); for (let i = 0; i < P.N; i++) this.cur[i] = this.goal[i] + (this.off[i] + this.vo[i] * this.bt) * e0;
+    if (fr > 0.05) for (let i = 0; i < P.N; i++) { const d = this.cur[i] - this.old[i]; this.spd[i] = this.fresh || Math.abs(d) > 2 ? 0 : d / fr; }
     const ix = this.x1 === f.x ? this.x0 + (f.x - this.x0) * al : f.x, iy = this.y1 === f.y ? this.y0 + (f.y - this.y0) * al : f.y; const y = iy / 100, x = ix / 100 - 8;
     this.pos = [x, y, opt.z || 0]; this.dir = f.facing;
     this.solve(this.cur, x, y, opt.z || 0, f.facing, t);

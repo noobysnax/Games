@@ -163,9 +163,9 @@ export function evalPose(out, f, s, t, al) {
   const breathe = (o, k = 1) => { const b = Math.sin(t * bs) * ba * k; o[P.hd] += b + dying * 0.03; o[P.cr + 1] += dying * 0.12 + b * 0.8; o[P.L + 1] -= b * 1.3; o[P.R + 1] -= b * 1.1; o[P.L + 2] += Math.cos(t * bs) * ba * 0.7 * k; return o; };
   switch (f.state) {
     case 'walk': {
-      out.set(st); const fw = Math.sign(f.vx) === f.facing ? 1 : -1; const ph = s.walk; const S = 0.3, lift = 0.13;
+      out.set(st); const fw = Math.sign(f.vx) === f.facing ? 1 : -1; const ph = s.walk, run = f.run ? 1 : 0; const S = 0.3 + run * 0.2, lift = 0.13 + run * 0.13;
       for (const [i, o, x] of [[P.fl, 0, st[P.fl]], [P.fr, Math.PI, st[P.fr]]]) { const a = ph + o; out[i] = x; out[i + 2] = Math.cos(a) * S * fw; const up = Math.max(0, -Math.sin(a)); out[i + 1] = up * lift; out[i + 3] = up * 0.5 * (fw > 0 ? 1 : 0.4); }
-      out[P.hd] += 0.03 - Math.abs(Math.sin(ph)) * 0.025; out[P.hr + 1] += 0.07 * fw; out[P.hr] += Math.sin(ph) * 0.12; out[P.cr] -= Math.sin(ph) * 0.18; out[P.L + 2] += Math.sin(ph) * 0.05; out[P.R + 2] -= Math.sin(ph) * 0.05; out[P.tl] = -0.2; out[P.tr] = -0.5; s.bl = 6; break;
+      out[P.hd] += 0.03 - Math.abs(Math.sin(ph)) * 0.025; out[P.hr + 1] += 0.07 * fw; out[P.hr] += Math.sin(ph) * 0.12; out[P.cr] -= Math.sin(ph) * 0.18; out[P.L + 2] += Math.sin(ph) * 0.05; out[P.R + 2] -= Math.sin(ph) * 0.05; out[P.tl] = -0.2; out[P.tr] = -0.5; if (run) { out[P.hd] += 0.07; out[P.hr + 1] += 0.3; out[P.head] -= 0.12; out[P.head + 1] -= 0.18; out[P.L + 2] += Math.sin(ph) * 0.16 - 0.1; out[P.R + 2] -= Math.sin(ph) * 0.16 + 0.1; } s.bl = 6; break;
     }
     case 'crouch': out.set(C(id, 'cr', { h: [0, 0.46, -0.03], hr: [st[P.hr], 0.2, 0], c: [st[P.cr], 0.32, 0], L: [st[P.L] + 0.02, 0.98, 0.4], R: [st[P.R], 0.88, 0.22], fl: [0.13, 0, 0.27, 0], fr: [-0.19, 0.07, -0.26, 0.9] })); breathe(out, 0.6); if (f.blocking) guard(out, id, true); s.bl = 4; break;
     case 'jump': {

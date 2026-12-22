@@ -8,8 +8,8 @@ export const STAGE_W = 1600;
 export const GRAVITY = 0.85;
 export const ROUND_TIME = 99;
 export const MAX_SEPARATION = 900;
-export const BUFFER = 8;          // input buffer window, frames
-const BUF = { super: 18 };        // the star button is forgiving: pressed in the air it comes out on landing
+export const BUFFER = 10;         // input buffer window, frames
+const BUF = { super: 18, special: 14 };        // the star button is forgiving: pressed in the air it comes out on landing
 export const PERFECT = 6;         // frames before contact in which a fresh B press is a perfect guard
 export const BURST_COST = 50;
 const GUARD_MAX = 100;
@@ -44,7 +44,7 @@ function makeFighter(id, side, boss = false) {
     facing: side === 0 ? 1 : -1, state: 'idle', timer: 0, move: null, mf: 0,
     hitsDone: 0, lastHit: -99, moveHit: false, moveBlocked: false, airUsed: false,
     invuln: 0, blocking: false, crouch: false, combo: 0, comboDmg: 0, juggles: 0, airDashed: false,
-    flash: 0, prev: emptyInput(), buf: {}, dashT: 0, cd: 0, anim: 0, lastDamage: 0,
+    flash: 0, prev: emptyInput(), buf: {}, aim: {}, run: false, stride: 0, dashT: 0, cd: 0, anim: 0, lastDamage: 0,
     stats: { hits: 0, blocks: 0, maxCombo: 0, supers: 0, specials: 0, throws: 0, dmg: 0, perfects: 0, ex: 0, bursts: 0, punishes: 0 },
   };
 }
@@ -73,13 +73,13 @@ function resetRound(m) {
     Object.assign(f, {
       hp: f.maxHp, trailHp: f.maxHp, x: i === 0 ? STAGE_W / 2 - 170 : STAGE_W / 2 + 170, y: 0, vx: 0, vy: 0,
       facing: i === 0 ? 1 : -1, state: 'idle', timer: 0, move: null, mf: 0, invuln: 0, combo: 0, comboDmg: 0,
-      juggles: 0, flash: 0, buf: {}, dashT: 0, cd: 0, blocking: false, crouch: false,
+      juggles: 0, flash: 0, buf: {}, run: false, stride: 0, dashT: 0, cd: 0, blocking: false, crouch: false,
       guard: GUARD_MAX, guardT: 0, burstUsed: false, lag: false, grabCd: 0, armor: 0, wallPending: false, wallUsed: false, airDashed: false, airUsed: false,
     });
   });
   m.projectiles.length = 0;
   m.clock = m.time * FPS;
-  m.phase = 'intro'; m.phaseTimer = 100;
+  m.phase = 'intro'; m.phaseTimer = 78;
   emit(m, { type: 'round', round: m.round });
 }
 
@@ -111,7 +111,7 @@ function startMove(m, f, id) {
   if (mv.air && mv.special) f.vy = Math.max(f.vy, 3);
   f.crouch = !!mv.low;
   if (mv.air) f.airUsed = true;
-  if (!mv.air && !mv.lunge && grounded(f)) f.vx *= 0.3;
+  if (!mv.air && !mv.lunge && grounded(f)) { const fw = f.vx * f.facing; f.vx = fw > 3 ? f.facing * Math.min(6, fw * 0.75) : f.vx * 0.3; } // walking or running in carries into the hit
   if (mv.heal) f.hp = Math.min(f.maxHp, f.hp + mv.heal);
   if (!mv.special) emit(m, { type: 'swing', side: f.side, power: mv.dmg });
   return true;
@@ -119,21 +119,23 @@ function startMove(m, f, id) {
 
 function pressed(f, k, frame) { return f.buf[k] !== undefined && frame - f.buf[k] <= (BUF[k] || BUFFER); }
 function consume(f, k) { delete f.buf[k]; }
+// A move uses the direction held when its button was pressed (or just after), not whatever is held once it comes out
+function aimed(f, k, inp) { const d = f.aim[k]; return d ? { down: d.down, fwd: f.facing > 0 ? d.right : d.left } : { down: inp.down, fwd: f.facing > 0 ? inp.right : inp.left }; }
 
 // Pick an attack from the buffered presses. Returns true if a move started.
 function tryAttack(m, f, opp, inp, allowed) {
   const fr = m.frame;
   const ok = id => !allowed || allowed.includes(id);
   const air = !grounded(f);
-  const fwdHeld = f.facing > 0 ? inp.right : inp.left;
   if (!air && pressed(f, 'super', fr)) {
     // Star button: full meter = super; with Down, or with a part-full meter = EX special
-    if (f.meter >= 100 && !inp.down && ok('X')) { consume(f, 'super'); return startMove(m, f, 'X'); }
-    if (f.meter >= EX_COST && ok('S') && (f.meter < 100 || inp.down)) { consume(f, 'super'); return startMove(m, f, inp.down ? 'ES2' : 'ES'); }
+    const { down } = aimed(f, 'super', inp);
+    if (f.meter >= 100 && !down && ok('X')) { consume(f, 'super'); return startMove(m, f, 'X'); }
+    if (f.meter >= EX_COST && ok('S') && (f.meter < 100 || down)) { consume(f, 'super'); return startMove(m, f, down ? 'ES2' : 'ES'); }
   }
   if (pressed(f, 'special', fr) && ok('S')) {
     if (air) { if (f.moves.JS && f.cd <= 0 && (!f.airUsed || allowed) && f.y > 25) { consume(f, 'special'); return startMove(m, f, 'JS'); } }
-    else if (f.cd <= 0) { consume(f, 'special'); return startMove(m, f, inp.down ? 'S2' : fwdHeld ? 'S3' : 'S'); }
+    else if (f.cd <= 0) { const a = aimed(f, 'special', inp); consume(f, 'special'); return startMove(m, f, a.down ? 'S2' : a.fwd ? 'S3' : 'S'); }
   }
   if (air) {
     if (f.airUsed && !allowed) return false;
@@ -142,12 +144,13 @@ function tryAttack(m, f, opp, inp, allowed) {
     return false;
   }
   if (pressed(f, 'heavy', fr)) {
-    if (!allowed && fwdHeld && Math.abs(opp.x - f.x) < THROW.range && grounded(opp)) { consume(f, 'heavy'); return startThrow(m, f); }
-    const id = inp.down ? 'LH' : 'H';
+    const a = aimed(f, 'heavy', inp);
+    if (!allowed && a.fwd && Math.abs(opp.x - f.x) < THROW.range && grounded(opp)) { consume(f, 'heavy'); return startThrow(m, f); }
+    const id = a.down ? 'LH' : 'H';
     if (ok(id)) { consume(f, 'heavy'); return startMove(m, f, id); }
   }
   if (pressed(f, 'light', fr)) {
-    let id = inp.down ? 'CL' : 'L1';
+    let id = aimed(f, 'light', inp).down ? 'CL' : 'L1';
     if (allowed) id = allowed.find(a => a[0] === 'L') || null;
     if (id && ok(id)) { consume(f, 'light'); return startMove(m, f, id); }
   }
@@ -286,12 +289,15 @@ function applyHit(m, atk, def, h, inpDef, hx, hy, isProj, hitIdx = 0) {
 
 function koFighter(m, f, dir) {
   f.state = 'ko'; f.vy = 13; f.vx = dir * 7; f.y = Math.max(f.y, 1); f.move = null;
-  m.slowmo = 45; m.hitstop = Math.max(m.hitstop, 18); m.shake = 16;
+  m.slowmo = 15; m.hitstop = Math.max(m.hitstop, 18); m.shake = 16;
   emit(m, { type: 'ko', side: f.side, x: f.x, y: f.y + 100 });
 }
 
 function updateInputs(m, f, inp) {
-  for (const k of BUTTONS) if (inp[k] && !f.prev[k]) f.buf[k] = m.frame;
+  for (const k of BUTTONS) {
+    if (inp[k] && !f.prev[k]) { f.buf[k] = m.frame; f.aim[k] = { t: 5 }; }
+    const a = f.aim[k]; if (a && a.t > 0) { a.t--; a.down ||= inp.down; a.left ||= inp.left; a.right ||= inp.right; }
+  }
   if (inp.block && !f.prev.block && !inp.soft) { if (m.frame - f.guardPrev > 24) f.guardPress = m.frame; f.guardPrev = m.frame; } // mashing B never gives a perfect guard
   if (inp.dash) f.buf.dash = { dir: inp.dash, frame: m.frame };
   f.prev = { ...inp };
@@ -303,7 +309,7 @@ function updateFighter(m, f, opp, inp) {
   if (f.cd > 0) f.cd--;
   if (f.grabCd > 0) f.grabCd--;
   if (f.lag && f.state !== 'jump' && f.state !== 'land') f.lag = false; // thrown, hit or otherwise interrupted: the missed-uppercut penalty is over
-  f.anim++;
+  f.anim++; if (f.state !== 'walk' && f.state !== 'attack') f.run = false;
   const fr = m.frame;
   if (f.guardT > 0) f.guardT--; else if (f.guard < GUARD_MAX) f.guard = Math.min(GUARD_MAX, f.guard + 0.35);
   // Burst: star button while being comboed. Once per round, costs half the meter, blows the attacker away.
@@ -333,13 +339,14 @@ function updateFighter(m, f, opp, inp) {
         emit(m, { type: 'wall', side: f.side, x: f.x, y: f.y + 80, dir: d });
       }
       if (grounded(f) && f.vy <= 0) {
-        f.state = 'down'; f.timer = 38; f.vx *= 0.3;
+        f.state = 'down'; f.timer = 34; f.vx *= 0.3;
         emit(m, { type: 'land', side: f.side, x: f.x, heavy: true });
       }
       break;
     case 'down':
       f.timer--;
-      if (f.timer <= 0) { 
+      if (f.timer < 20 && !m.p[1 - f.side].move?.super && (inp.up || BUTTONS.some(k => f.buf[k] !== undefined && fr - f.buf[k] < 12))) f.timer = 0; // press anything to get up sooner
+      if (f.timer <= 0) {
         f.state = 'getup'; f.timer = 16; f.invuln = 18; if (f.combo) endCombo(m, f);
         // wake-up roll: hold a direction while getting up
         const rd = inp.right ? 1 : inp.left ? -1 : 0;
@@ -401,7 +408,10 @@ function updateFighter(m, f, opp, inp) {
     case 'dash':
       f.timer--;
       if (f.timer < 11 && grounded(f) && tryAttack(m, f, opp, inp)) break; // dash-cancel into attacks
-      if (f.timer <= 0) { f.state = 'idle'; f.vx *= 0.3; }
+      { const fwd = Math.sign(f.vx) === f.facing, hold = f.facing > 0 ? inp.right : inp.left;
+        if (f.timer < 11 && inp.up) { jump(m, f, inp, 7.4); break; }
+        if (f.timer < 9 && fwd && (inp.block || inp.down)) { f.state = 'idle'; f.vx *= 0.35; break; }
+        if (f.timer <= 0) { if (fwd && hold) { f.state = 'walk'; f.run = true; f.vx = f.facing * RUN * f.def.stats.speed; } else { f.state = 'idle'; f.vx *= 0.3; } } }
       break;
     case 'airdash':
       f.timer--; f.vy = 0; f.y = Math.max(f.y, 20);
@@ -441,7 +451,7 @@ function updateFighter(m, f, opp, inp) {
     f.y = 0;
     if (f.vy < 0) f.vy = 0;
     if (wasAir) {
-      if (f.state === 'jump') { f.state = 'land'; f.timer = f.lag ? 17 : 4; f.landed = ''; f.airUsed = false; emit(m, { type: 'land', side: f.side, x: f.x }); }
+      if (f.state === 'jump') { f.state = 'land'; f.timer = f.lag ? 17 : 3; f.landed = ''; f.airUsed = false; emit(m, { type: 'land', side: f.side, x: f.x }); }
       else if (f.state === 'attack' && f.move?.air) {
         const dive = f.move.kind === 'dive';
         if (f.move.quake) { m.shake = Math.max(m.shake, 9); emit(m, { type: 'quake', side: f.side, x: f.x }); }
@@ -459,6 +469,13 @@ function updateFighter(m, f, opp, inp) {
 function endCombo(m, f) {
   if (f.combo >= 2) emit(m, { type: 'comboEnd', side: 1 - f.side, count: f.combo, dmg: f.comboDmg });
   f.combo = 0; f.comboDmg = 0; f.juggles = 0; f.wallPending = false; f.wallUsed = false;
+}
+
+const RUN = 7.4;
+function jump(m, f, inp, speed) {
+  f.state = 'jump'; f.vy = 17.5 * f.def.stats.jump; f.y = 0.01; f.run = false; f.airUsed = false; f.airDashed = false;
+  f.vx = (inp.right ? 1 : inp.left ? -1 : 0) * speed * f.def.stats.speed;
+  emit(m, { type: 'jump', side: f.side, x: f.x });
 }
 
 function neutral(m, f, opp, inp, fr) {
@@ -479,21 +496,18 @@ function neutral(m, f, opp, inp, fr) {
       return;
     }
     if (inp.up) {
-      f.state = 'jump'; f.vy = 17.5 * f.def.stats.jump;
-      f.vx = (inp.right ? 1 : inp.left ? -1 : 0) * 5.2 * f.def.stats.speed;
-      f.y = 0.01;
-      emit(m, { type: 'jump', side: f.side, x: f.x });
+      jump(m, f, inp, f.run ? 7 : 5.2);
       return;
     }
     f.crouch = !!inp.down; f.blocking = !!inp.block;
-    if (inp.down) { f.state = 'crouch'; f.vx = 0; return; }
+    if (inp.down) { f.state = 'crouch'; f.run = false; f.vx *= 0.5; return; }
     const dir = inp.right ? 1 : inp.left ? -1 : 0;
     if (dir && !inp.block) {
-      const back = dir !== f.facing;
-      f.vx = dir * (back ? 3.2 : 4.4) * f.def.stats.speed;
+      const back = dir !== f.facing; { const far = Math.abs(opp.x - f.x); f.stride = back ? 0 : f.stride + 1; f.run = !back && far > 135 && (f.run || (f.stride > 20 && far > 300)); } // keep walking at a distant foe and it becomes a run
+      f.vx = dir * (back ? 3.4 : f.run ? Math.min(RUN, Math.max(4.6, Math.abs(f.vx) / f.def.stats.speed + 0.35)) : 4.6) * f.def.stats.speed;
       f.state = 'walk';
     } else {
-      f.state = 'idle';
+      f.state = 'idle'; f.run = false; f.stride = 0;
       f.vx *= 0.6;
     }
     f.blocking = inp.block;
@@ -501,6 +515,9 @@ function neutral(m, f, opp, inp, fr) {
     f.crouch = false;
     if (f.state !== 'jump') f.state = 'jump';
     if (tryAttack(m, f, opp, inp)) return;
+    const steer = inp.right ? 1 : inp.left ? -1 : 0, top = Math.max(5.2 * f.def.stats.speed, Math.abs(f.vx));
+    if (steer && !f.lag) f.vx = Math.max(-top, Math.min(top, f.vx + steer * 0.24)); // a little steering in the air
+    if (inp.down && f.vy < 0 && !f.lag) f.vy -= 0.7; // hold down to drop faster
     const d = f.buf.dash;
     if (d && fr - d.frame <= 5 && !f.airDashed && f.y > 30) {
       f.buf.dash = undefined; f.airDashed = true;
@@ -658,7 +675,7 @@ function endRound(m, winner, result) {
   // the match-ending round gets a shorter outro so KO-to-results stays under 3 s
   const last = m.wins.some(w => w >= m.roundsToWin) || m.round >= 5;
   if (result === 'ko' && winner >= 0 && m.p[winner].hp === m.p[winner].maxHp) { m.p[winner].stats.perfectRounds = (m.p[winner].stats.perfectRounds || 0) + 1; emit(m, { type: 'flawless', side: winner }); }
-  m.phase = 'roundEnd'; m.phaseTimer = m.phaseTotal = last ? 90 : 170; m.roundWinner = winner; m.roundResult = result;
+  m.phase = 'roundEnd'; m.phaseTimer = m.phaseTotal = last ? 90 : 140; m.roundWinner = winner; m.roundResult = result;
   emit(m, { type: 'roundEnd', winner, result });
 }
 
@@ -673,9 +690,12 @@ export function step(m, inputs) {
   }
   if (m.phase === 'matchEnd') return;
   if (m.phase === 'fight') m.p.forEach((f, i) => updateInputs(m, f, inp[i]));
-  if (m.hitstop > 0) { m.hitstop--; for (const f of m.p) if (f.buf.super !== undefined) f.buf.super++; return; } // a burst pressed during the freeze still counts
-  if (m.superFreeze > 0) { m.superFreeze--; return; }
-  if (m.slowmo > 0) { m.slowmo--; if (m.slowmo % 3 !== 0) return; }
+  if (m.hitstop > 0 || m.superFreeze > 0) { // presses made during a freeze do not age, so a follow-up tapped on impact always comes out
+    if (m.hitstop > 0) m.hitstop--; else m.superFreeze--;
+    for (const f of m.p) for (const k in f.buf) { if (k === 'dash') { if (f.buf.dash) f.buf.dash.frame++; } else f.buf[k]++; }
+    return;
+  }
+  if (m.slowmo > 0) m.slowmo--; // the screen plays these steps at a third of the speed
 
   if (m.phase === 'intro') {
     m.phaseTimer--;

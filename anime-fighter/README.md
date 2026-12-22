@@ -28,6 +28,8 @@ Finishing a fighter's trials unlocks their Eclipse colours, and clearing Story w
 |---|---|---|
 | Move, jump, crouch | Stick, or ▲ to jump | WASD or arrows |
 | Dash, air dash | Flick the stick twice | Double-tap a direction |
+| Run | Keep moving toward a distant opponent, or hold the direction after a dash | Same |
+| Drop faster, get up sooner | Hold down in the air, press anything on the floor | Same |
 | Light, Heavy, Special | L, H, S | J, K, L |
 | Launcher / throw | Down + H / forward + H up close | same |
 | Block (tap just in time for a perfect guard) | B, or hold away | O or Shift |
@@ -52,4 +54,4 @@ NODE_PATH=$(npm root -g) npm run smoke
 ```
 
 `npm test` covers rules, AI, names and all combo trials. `smoke` plays the game in a browser in three layouts, `node test/audio.mjs`
-measures every sound, and `npm run balance` prints win rates.
+measures every sound, and `npm run humans` (win rates for human-like players), `npm run balance` prints win rates.

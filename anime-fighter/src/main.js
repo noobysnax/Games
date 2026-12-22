@@ -18,14 +18,14 @@ const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in win
 const LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 
 // ---------- saved progress ----------
-const save = Object.assign({ wins: 0, losses: 0, clears: {}, bestCombo: 0, survival: 0, times: {}, trials: {} }, store.get('stats', {}));
+const save = Object.assign({ wins: 0, losses: 0, clears: {}, bestCombo: 0, survival: 0, times: {}, trials: {}, ease: 0, slump: 0 }, store.get('stats', {}));
 save.clears = Object.fromEntries(Object.entries(save.clears || {}).map(([k, v]) => [now(k), v]).filter(([k]) => k));
 const keep = () => store.set('stats', save);
 const trialsDone = id => (save.trials[id] || []).length;
 const unlocked = (id, p) => p < 2 || (p === 2 ? trialsDone(id) >= TRIALS[id].length || save.survival >= 5 : !!save.clears[id]);
 const LOCK = [null, null, id => `Finish all of ${getFighter(id).name}'s trials, or win 5 in Survival`, id => `Clear Story with ${getFighter(id).name}`];
 
-const opt = Object.assign({ quality: 'auto', shake: true, flash: true, vibrate: true, numbers: true, size: 1, opacity: 0.8, lefty: false }, store.get('opt', {}));
+const opt = Object.assign({ quality: 'auto', shake: true, flash: true, vibrate: true, numbers: true, adapt: true, size: 1, opacity: 0.8, lefty: false }, store.get('opt', {}));
 const G = { screen: 'boot', mode: 'attract', m: null, ai: [null, null], paused: false, speed: 1, sel: null, run: null, coach: null, dummy: store.get('dummy', 'stand'), boxes: false, view: {}, acc: 0, last: 0, t: 0, ticks: 0, fps: 60, slow: 0, spin: 0 };
 
 let scene; try { scene = new Scene($('#game'), 'medium'); } catch (e) { if (String(e.message) !== 'webgl2') console.error(e); $('#boot').classList.remove('active'); $('#nogl').hidden = false; throw e; }
@@ -61,7 +61,7 @@ function begin(o) {
   const c = G.cfg = { stage: 0, pals: [0, 0], rounds: 2, level: 'normal', two: false, training: false, boss: false, time: 99, ...o };
   if (c.p1 === c.p2 && c.pals[0] === c.pals[1]) c.pals = [c.pals[0], c.pals[0] ? 0 : 1];
   G.m = createMatch({ p1: c.p1, p2: c.p2, stage: c.stage, seed: (Math.random() * 1e9) | 0, roundsToWin: c.rounds, training: c.training, boss: c.boss, time: c.time, pals: c.pals, hp: c.hp, meter: c.meter });
-  scene.setStage(c.stage); scene.setFighters([[c.p1, c.pals[0]], [c.p2, c.pals[1]]]); scene.actors.forEach(a => { a.x1 = a.y1 = undefined; a.ghosts = []; }); G.ai = [c.level1 ? createAI(c.level1) : null, c.two ? null : createAI(c.level)]; input.two = c.two; G.acc = 0; G.done = false; G.paused = false; G.view = {}; G.adv = null; G.track = [];
+  scene.setStage(c.stage); scene.setFighters([[c.p1, c.pals[0]], [c.p2, c.pals[1]]]); scene.actors.forEach(a => { a.x1 = a.y1 = undefined; a.ghosts = []; }); G.ai = [c.level1 ? createAI(c.level1) : null, c.two ? null : createAI(c.level, { ease: opt.adapt && ['story', 'versus'].includes(G.mode) ? save.ease : 0 })]; input.two = c.two; G.acc = 0; G.done = false; G.paused = false; G.view = {}; G.adv = null; G.track = [];
 }
 function fight(o) { begin(o); if (o.two) toast(isTouch && input.padCount === 1 ? 'Player 1 uses the touch buttons, player 2 the gamepad' : 'Player 1: WASD, F G H R T. Player 2: arrows, J K L I O. Pause to see moves.'); hud.setup(G.m, [drawFace(o.p1, G.cfg.pals[0]), drawFace(o.p2, G.cfg.pals[1])], G.cfg.boss ? [null, 'ASHGAR, UNBOUND'] : null); audio.startMusic(STAGES[G.cfg.stage].music); audio.setHeat(0); show('fight'); versus(o); if (G.cfg.training || G.coach) { G.m.phase = 'fight'; } }
 // versus card: holds the fight for a moment while both names are up; any press skips it
@@ -125,7 +125,7 @@ function startTrials(id, pal) { const list = TRIALS[id].map(t => t.split(' ')); 
 function startTutorial() {
   G.mode = 'tutorial'; let i = 0, n = 0, wait = 0, start = 0; const ev = (t, side) => G.evs.some(e => e.type === t && (side === undefined || e.side === side)); const me = () => G.m.p[0]; const K = KEYN; const move = isTouch ? 'the stick' : 'A and D, or the arrow keys';
   const S = [
-    [`Move with ${move}.`, 'Walk back and forth.', 'stand', () => { if (me().state === 'walk') n++; return n > 40; }],
+    [`Move with ${move}.`, 'Walk back and forth. Keep going toward a distant foe and you break into a run.', 'stand', () => { if (me().state === 'walk') n++; return n > 40; }],
     [`Jump with ${isTouch ? '▲, or push the stick up' : 'W'}.`, 'Attacks in the air must be blocked standing.', 'stand', () => ev('jump', 0)],
     [`${K.light}, ${K.light}, ${K.light} is a quick chain.`, 'Get close and land all three.', 'stand', () => ['L1', 'L2', 'L3'].every(x => G.track.includes(x))],
     [`${K.heavy} hits hard. ${K.down} + ${K.heavy} launches.`, `After a launch, jump with ${K.up} and keep hitting.`, 'stand', () => G.track.includes('LH')],
@@ -154,11 +154,14 @@ function dummy(kind, m) {
 // ---------- end of match ----------
 function matchOver() {
   G.done = true; const m = G.m, w = m.winner, a = m.p[0], b = m.p[1]; if (G.mode === 'attract') { attract(); return; }
-  const st = a.stats; save.bestCombo = Math.max(save.bestCombo, st.maxCombo); const won = w === 0; const two = G.mode === 'two'; if (!two) { save[won ? 'wins' : 'losses']++; } keep(); audio.play(won || two ? 'win' : 'lose'); if (w >= 0) audio.speak(m.p[w].def, 'win');
+  const st = a.stats; save.bestCombo = Math.max(save.bestCombo, st.maxCombo); const won = w === 0; const two = G.mode === 'two'; if (!two) { save[won ? 'wins' : 'losses']++; }
+  // losing twice in a row makes the next opponent a little easier; winning brings them back up (Story and Versus only)
+  let eased = false; if (G.mode === 'story' || G.mode === 'versus') { const e = save.ease; if (won) { save.slump = 0; save.ease = Math.max(0, e - 0.34); } else if (w === 1 && ++save.slump >= 2) { save.ease = Math.min(1, e + 0.34); eased = opt.adapt && G.cfg.level !== 'easy' && save.ease > e; } }
+   keep(); audio.play(won || two ? 'win' : 'lose'); if (w >= 0) audio.speak(m.p[w].def, 'win');
   const quote = w >= 0 ? m.p[w].def.win[Math.floor(Math.random() * 2)] : 'Neither of them is getting up.'; const base = [['Longest combo', st.maxCombo], ['Damage', Math.round(st.dmg)], ['Perfect guards', st.perfects], ['Punishes', st.punishes || 0]]; const menu = ['Title', toTitle], pick = ['Change fighter', () => openSelect(G.mode)]; const r = G.run;
   const title = w < 0 ? 'Draw' : two ? `Player ${w + 1} wins` : won ? 'Victory' : 'Defeat';
   if (G.mode === 'story') {
-    r.frames += m.frame; if (!won) { r.retries++; results({ kick: `Fight ${r.i + 1} of 6`, title: w < 0 ? 'Draw' : 'Defeat', quote, stats: base, acts: [['Try again', storyFight], pick, menu] }); return; }
+    r.frames += m.frame; if (!won) { r.retries++; results({ kick: eased ? 'They will go easier next time' : `Fight ${r.i + 1} of 6`, title: w < 0 ? 'Draw' : 'Defeat', quote, stats: base, acts: [['Try again', storyFight], pick, menu] }); return; }
     if (++r.i < r.foes.length) { results({ kick: `Fight ${r.i} of 6 won`, title: 'Victory', quote, stats: base, acts: [['Next fight', storyFight], pick, menu] }); return; }
     const fresh = !save.clears[r.me]; save.clears[r.me] = true; keep(); results({ kick: 'The last ember is yours', title: nice(a.def.name), quote: a.def.ending, stats: [['Time', mmss(r.frames)], ['Retries', r.retries], ['Story clears', `${Object.keys(save.clears).length} of 10`]], unlock: fresh ? `${nice(a.def.name)}'s Gilded colours unlocked` : '', acts: [['Play again', () => openSelect('story')], menu] }); audio.play('unlock'); return;
   }
@@ -171,7 +174,7 @@ function matchOver() {
     r.frames += m.frame; if (won) { if (++r.i < r.foes.length) { timeFight(); return; } const best = !save.times[r.level] || r.frames < save.times[r.level]; if (best) { save.times[r.level] = r.frames; keep(); } results({ kick: best ? 'New best time' : 'Time attack', title: mmss(r.frames), quote, stats: [[`Best on ${LV[r.level]}`, mmss(save.times[r.level])], ['Foes beaten', 8]], acts: [['Run it again', () => { G.run = { ...r, i: 0, frames: 0, foes: shuffle(r.foes) }; timeFight(); }], pick, menu] }); return; }
     results({ kick: `Beaten by foe ${r.i + 1} of 8`, title: 'Defeat', quote, stats: base, acts: [['Start over', () => { G.run = { ...r, i: 0, frames: 0 }; timeFight(); }], pick, menu] }); return;
   }
-  results({ kick: `${nice(a.def.name)} vs ${nice(b.def.name)}`, title, quote, stats: two ? [['Longest combo', `${st.maxCombo} / ${b.stats.maxCombo}`], ['Damage', `${Math.round(st.dmg)} / ${Math.round(b.stats.dmg)}`]] : base, acts: [['Rematch', () => fight(G.cfg)], pick, menu] });
+  results({ kick: eased ? 'They will go easier next time' : `${nice(a.def.name)} vs ${nice(b.def.name)}`, title, quote, stats: two ? [['Longest combo', `${st.maxCombo} / ${b.stats.maxCombo}`], ['Damage', `${Math.round(st.dmg)} / ${Math.round(b.stats.dmg)}`]] : base, acts: [['Rematch', () => fight(G.cfg)], pick, menu] });
 }
 function results(o) { $('#rKick').textContent = o.kick; $('#rTitle').textContent = o.title; $('#rQuote').textContent = o.quote; $('#rStats').innerHTML = o.stats.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join(''); $('#rUnlock').hidden = !o.unlock; $('#rUnlock').textContent = o.unlock || ''; const c = $('#rActs'); c.innerHTML = ''; c.classList.toggle('two', o.acts.length === 2); o.acts.forEach(([t, f], i) => { const b = document.createElement('button'); b.className = 'btn slim' + (i ? '' : ' primary'); b.innerHTML = `<b>${t}</b>`; b.addEventListener('click', () => { audio.play('ui'); f(); }); c.append(b); }); show('results'); G.shownAt = performance.now(); }
 
@@ -182,7 +185,7 @@ function openMoves(id, side) { $('#mvName').textContent = nice(getFighter(id).na
 function openSettings() {
   const L = $('#setList'); L.innerHTML = ''; const row = (t, s, c) => { const d = document.createElement('div'); d.className = 'set'; d.innerHTML = `<div>${t}${s ? `<small>${s}</small>` : ''}</div>`; d.append(c); L.append(d); }; const range = (v, f, a = 0, b = 1, st = 0.05, n = '') => { const i = document.createElement('input'); i.type = 'range'; i.min = a; i.max = b; i.step = st; i.value = v; i.setAttribute('aria-label', n); i.addEventListener('input', () => f(+i.value)); return i; }; const seg = (o, v, f) => { const d = document.createElement('div'); d.className = 'seg'; for (const [k, t] of o) { const b = document.createElement('button'); b.textContent = t; b.classList.toggle('on', k === v); b.addEventListener('click', () => { d.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); f(k); applyOpt(); audio.play('ui'); }); d.append(b); } return d; }; const yn = (k, on = 'On', off = 'Off') => seg([[true, on], [false, off]], opt[k], v => { opt[k] = v; });
   row('Music', '', range(audio.volumes.music, v => audio.setVolume('music', v), 0, 1, 0.05, 'Music volume')); row('Effects', '', range(audio.volumes.sfx, v => { audio.setVolume('sfx', v); audio.play('block'); }, 0, 1, 0.05, 'Effects volume')); row('Voices', '', range(audio.volumes.voice, v => { audio.setVolume('voice', v); audio.speak(ROSTER[0], 'attack'); }, 0, 1, 0.05, 'Voice volume')); row('Announcer', 'Reads rounds aloud', seg([[true, 'On'], [false, 'Off']], audio.speechOn(), audio.setSpeech));
-  row('Graphics', 'Auto picks for this device and adjusts sharpness to stay smooth', seg([['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], opt.quality, v => { opt.quality = v; })); row('Camera shake', 'Also tilts and zooms', yn('shake')); row('Flashes', 'Bright flashes on big hits', yn('flash')); row('Damage numbers', '', yn('numbers'));
+  row('Graphics', 'Auto picks for this device and adjusts sharpness to stay smooth', seg([['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], opt.quality, v => { opt.quality = v; })); row('Adaptive opponent', 'Eases off in Story and Versus after two losses in a row', yn('adapt')); row('Camera shake', 'Also tilts and zooms', yn('shake')); row('Flashes', 'Bright flashes on big hits', yn('flash')); row('Damage numbers', '', yn('numbers'));
   if (isTouch || input.usingTouch) { row('Button size', '', range(opt.size, v => { opt.size = v; applyOpt(); }, 0.75, 1.25, 0.05, 'Button size')); row('Button visibility', '', range(opt.opacity, v => { opt.opacity = v; applyOpt(); }, 0.3, 1, 0.05, 'Button visibility')); row('Stick side', '', seg([[false, 'Left'], [true, 'Right']], opt.lefty, v => { opt.lefty = v; })); row('Vibration', '', yn('vibrate')); }
   modal('settings');
 }
@@ -257,7 +260,11 @@ function frame(ts) {
   requestAnimationFrame(frame); const raw = Math.min(100, ts - (G.last || ts)); G.last = ts; if (!G.m || scene.lost) return; const dt = raw / 1000; G.t += dt;
   for (const [i, k] of pollPads(input)) { if (k === 'start') { if (G.screen === 'fight') topModal() ? pause(false) : pause(true); else nav('a'); } else if (G.screen !== 'fight' || topModal()) { if (k === 'up' && input.pads[i].a) nav('a'); else nav(k); } }
   adapt(raw); // before drawing: resizing the canvas clears it
-  let al = 1; if (!G.paused && !G.hold) { const near60 = raw > 13.5 && raw < 20 && G.speed === 1; if (near60) { G.acc = 0; tick(); } else { G.acc += raw * G.speed; let n = 0; while (G.acc >= 1000 / 60 && n++ < 6) { G.acc -= 1000 / 60; tick(); } if (n >= 6) G.acc = 0; al = G.acc / (1000 / 60); } }
+  let al = 1; if (!G.paused && !G.hold) { const T = 1000 / 60, slow = G.m.slowmo > 0, good = raw > 13 && raw < 20.5;
+    // On a 60 Hz screen, run one step per frame and stay on that even if a frame is late; other screens blend between steps.
+    G.lock = good ? Math.min(30, (G.lock || 0) + 1) : Math.max(0, (G.lock || 0) - 5);
+    if (G.lock >= 10 && G.speed === 1 && !slow) { G.acc = T * 0.999; for (let n = Math.max(1, Math.min(4, Math.round(raw / T))); n--;) tick(); }
+    else { G.acc = (G.acc || 0) + raw * G.speed * (slow ? 1 / 3 : 1); let n = 0; while (G.acc >= T && n++ < 6) { G.acc -= T; tick(); } if (n >= 6) G.acc = 0; al = G.acc / T; } }
   scene.render(G.m, al, G.paused ? 0 : Math.max(dt, 0.001), view(G.m, dt)); if (G.boxes || G.hadBoxes) { drawBoxes(); G.hadBoxes = G.boxes; }
 }
 // keep the frame rate up by lowering the 3D resolution before anything else; text and buttons stay sharp

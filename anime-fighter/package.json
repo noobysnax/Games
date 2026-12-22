@@ -8,6 +8,7 @@
     "dev": "node tools/serve.mjs",
     "test": "node test/sim.test.mjs && node test/names.test.mjs && node tools/trials.mjs --check",
     "smoke": "node test/smoke.mjs",
+    "humans": "node tools/humans.mjs",
     "balance": "node tools/balance.mjs"
   }
 }

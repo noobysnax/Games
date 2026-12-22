@@ -5,12 +5,13 @@ import { emptyInput, STAGE_W, EX_COST, BURST_COST } from './sim.js';
 // guard: keep blocking after being hit/blocking while the attacker is close. reversal: interrupt a pressure string
 // (jab / invulnerable special) once the attacker keeps pressing. preBlock: block in advance when the
 // opponent is in jab range and has been attacking a lot (covers the reaction window being longer than a jab).
+// expect: how strongly a repeated move is answered. wise: jabs in ten seconds before it counts as repeating.
 // tech: chance to break a throw by pressing H in time.
 export const LEVELS = {
-  easy:   { expect: 0.06, react: 34, block: 0.2, aggr: 0.36, combo: 0.05, special: 0.05, superUse: 0.3,  antiAir: 0.12, throwP: 0.06, punish: 0.12, idle: 0.7,  guard: 0.05, reversal: 0.03, preBlock: 0.02, tech: 0.05, mix: 0.05, height: 0.2, ex: 0.05, burst: 0.05, perfect: 0, air: 0.1, wake: 0.1 },
-  normal: { expect: 0.92, react: 16, block: 0.62,  aggr: 0.55, combo: 0.5,  special: 0.25, superUse: 0.7,  antiAir: 0.6, throwP: 0.25, punish: 0.76,  idle: 0.12, guard: 0.75, reversal: 0.5,  preBlock: 0.6, tech: 0.4, mix: 0.3, height: 0.92, ex: 0.3, burst: 0.35, perfect: 0.05, air: 0.3, wake: 0.3 },
-  hard:   { expect: 0.85, react: 10, block: 0.86, aggr: 0.7,  combo: 0.9,  special: 0.35, superUse: 0.95, antiAir: 0.75, throwP: 0.45, punish: 0.9,  idle: 0.03, guard: 0.75, reversal: 0.7,  preBlock: 0.72, tech: 0.7, mix: 0.5, height: 0.85, ex: 0.6, burst: 0.7, perfect: 0.14, air: 0.45, wake: 0.5 },
-  boss:   { expect: 0.92, react: 7,  block: 0.92, aggr: 0.8,  combo: 1.0,  special: 0.4,  superUse: 1.0,  antiAir: 0.85, throwP: 0.5,  punish: 0.95, idle: 0.0,  guard: 0.8,  reversal: 0.8,  preBlock: 0.8, tech: 0.8, mix: 0.6, height: 0.92, ex: 0.75, burst: 0.85, perfect: 0.3, air: 0.5, wake: 0.6 },
+  easy:   { wise: 9, expect: 0.06, react: 34, block: 0.2, aggr: 0.36, combo: 0.05, special: 0.05, superUse: 0.3,  antiAir: 0.12, throwP: 0.06, punish: 0.12, idle: 0.7,  guard: 0.05, reversal: 0.03, preBlock: 0.02, tech: 0.05, mix: 0.05, height: 0.2, ex: 0.05, burst: 0.05, perfect: 0, air: 0.1, wake: 0.1 },
+  normal: { wise: 7, expect: 0.82, react: 23, block: 0.36,  aggr: 0.43, combo: 0.28,  special: 0.2, superUse: 0.6,  antiAir: 0.35, throwP: 0.18, punish: 0.4,  idle: 0.28, guard: 0.35, reversal: 0.2,  preBlock: 0.22, tech: 0.25, mix: 0.2, height: 0.72, ex: 0.2, burst: 0.2, perfect: 0.02, air: 0.25, wake: 0.2 },
+  hard:   { wise: 6, expect: 0.88, react: 17, block: 0.58, aggr: 0.54,  combo: 0.5,  special: 0.28, superUse: 0.85, antiAir: 0.55, throwP: 0.3, punish: 0.55,  idle: 0.12, guard: 0.55, reversal: 0.4,  preBlock: 0.45, tech: 0.45, mix: 0.35, height: 0.92, ex: 0.4, burst: 0.45, perfect: 0.06, air: 0.35, wake: 0.35 },
+  boss:   { wise: 5, expect: 0.92, react: 7,  block: 0.92, aggr: 0.8,  combo: 1.0,  special: 0.4,  superUse: 1.0,  antiAir: 0.85, throwP: 0.5,  punish: 0.95, idle: 0.0,  guard: 0.8,  reversal: 0.8,  preBlock: 0.8, tech: 0.8, mix: 0.6, height: 0.92, ex: 0.75, burst: 0.85, perfect: 0.3, air: 0.5, wake: 0.6 },
 };
 
 // Per-style habits, so opponents feel different to fight
@@ -21,8 +22,13 @@ const STYLE = {
   'Zoner / Power': { keep: 0.15, jump: 0.6, grab: 1 },
 };
 
-export function createAI(level = 'normal') {
-  return { level, cfg: LEVELS[level] || LEVELS.normal, plan: [], hist: [], think: 0, pressure: [], contacts: [], projTimes: [], habit: {}, jabs: [], lastState: 'idle' };
+// ease: 0 to 1, slides the opponent towards the next level down (used when a player keeps losing)
+function settings(level, ease) {
+  const k = LEVELS[level] ? level : 'normal', c = LEVELS[k], lower = LEVELS[{ boss: 'hard', hard: 'normal', normal: 'easy', easy: 'easy' }[k]];
+  return ease > 0 ? Object.fromEntries(Object.keys(c).map(q => { const v = c[q] + (lower[q] - c[q]) * ease; return [q, q === 'react' || q === 'wise' ? Math.round(v) : v]; })) : c;
+}
+export function createAI(level = 'normal', { ease = 0 } = {}) {
+  return { level, cfg: settings(level, ease), plan: [], hist: [], think: 0, pressure: [], contacts: [], projTimes: [], habit: {}, jabs: [], lastState: 'idle' };
 }
 
 function snap(f) {
@@ -40,7 +46,7 @@ export function aiInput(m, side, ai) {
   let inp = think(m, side, ai);
   // Against someone who keeps jabbing, do not swing into the jab: only when it is recovering and this move reaches
   const fo = m.p[side], op = m.p[1 - side], d0 = Math.abs(op.x - fo.x);
-  if (ai.jabs.length >= 5 && m.phase === 'fight' && ['idle', 'walk', 'crouch'].includes(fo.state) && fo.y <= 0 && op.y <= 0 && d0 < 190 && (inp.light !== inp.heavy || inp.special) && ['idle', 'walk', 'crouch', 'attack'].includes(op.state)) {
+  if (ai.jabs.length >= ai.cfg.wise && m.phase === 'fight' && ['idle', 'walk', 'crouch'].includes(fo.state) && fo.y <= 0 && op.y <= 0 && d0 < 190 && (inp.light !== inp.heavy || inp.special) && ['idle', 'walk', 'crouch', 'attack'].includes(op.state)) {
     const mv = inp.special ? fo.moves[inp.down ? 'S2' : 'S'] : inp.heavy ? fo.moves.H : fo.moves[inp.down ? 'CL' : 'L1'];
     const left = op.state === 'attack' ? op.move.startup + op.move.active + op.move.recovery - op.mf + 3 : 0, reach = mv.box ? mv.box.x + mv.box.w + 30 + (mv.lunge || 0) * 4 : 300;
     const safe = op.state === 'attack' && op.mf >= op.move.startup + op.move.active - 1 && left >= mv.startup - 1 && d0 <= reach || mv.invuln;
@@ -48,7 +54,7 @@ export function aiInput(m, side, ai) {
   }
   // Idle next to someone who keeps jabbing? Keep the guard up instead.
   const f = m.p[side], o = m.p[1 - side];
-  if (ai.jabs.length >= 5 && m.phase === 'fight' && ['idle', 'walk'].includes(f.state) && Math.abs(o.x - f.x) < 125 && !Object.values(inp).some(v => v) && (o.state !== 'attack' || o.mf < o.move.startup + o.move.active)) {
+  if (ai.jabs.length >= ai.cfg.wise && m.phase === 'fight' && ['idle', 'walk'].includes(f.state) && Math.abs(o.x - f.x) < 125 && !Object.values(inp).some(v => v) && (o.state !== 'attack' || o.mf < o.move.startup + o.move.active)) {
     if (ai.idleGuard === undefined || m.frame % 20 === 0) ai.idleGuard = m.rng() < ai.cfg.expect;
     if (ai.idleGuard) inp = { ...inp, block: true, down: ai.jabs.filter(j => j[1]).length * 2 > ai.jabs.length };
   }
@@ -93,7 +99,7 @@ function think(m, side, ai) {
   ai.seenMf = o.state === 'attack' ? o.mf : 99;
   let habit = null; for (const k in ai.habit) { const h = ai.habit[k]; while (h.t.length && m.frame - h.t[0] > (h.mv.kind === 'grab' ? 1500 : 600)) h.t.shift(); if (h.t.length >= (h.mv.kind === 'rising' || h.mv.kind === 'grab' ? 2 : 5) && h.mv.kind !== 'counter' && (!habit || h.t.length > habit.t.length)) habit = h; }
 
-  const lows = ai.jabs.filter(j => j[1]).length; const masher = ai.jabs.length >= 5;
+  const lows = ai.jabs.filter(j => j[1]).length; const masher = ai.jabs.length >= ai.cfg.wise;
   const wary = habit ? Math.min(0.97, c.expect * habit.t.length / (habit.mv.kind === 'grab' ? 1.6 : 3)) : 0;
 
   // Track the opponent's projectile spam
