@@ -70,7 +70,7 @@ test('super requires full meter and spends it', () => {
 test('every fighter: specials and super run without errors and can hit', () => {
   for (const a of ROSTER) {
     for (const id of ['S', 'S2', 'X']) {
-      const m = createMatch({ p1: a.id, p2: 'kaito' }); toFight(m); m.p[0].x = 700; m.p[1].x = 820;
+      const m = createMatch({ p1: a.id, p2: 'juno' }); toFight(m); m.p[0].x = 700; m.p[1].x = 820;
       m.p[0].meter = 100;
       const inp = id === 'S' ? { special: true } : id === 'S2' ? { special: true, down: true } : { super: true };
       run(m, 1, inp, {}); run(m, 200);
@@ -81,7 +81,7 @@ test('every fighter: specials and super run without errors and can hit', () => {
 });
 
 test('counter stance absorbs a hit and retaliates', () => {
-  const m = createMatch({ p1: 'sora', p2: 'kaito' }); toFight(m); close(m);
+  const m = createMatch({ p1: 'orrel', p2: 'juno' }); toFight(m); close(m);
   run(m, 1, { special: true, down: true }); run(m, 3);
   run(m, 1, {}, { heavy: true }); run(m, 60);
   assert.equal(m.p[0].hp, m.p[0].maxHp);
@@ -126,7 +126,7 @@ test('fighters stay inside the stage and on one screen', () => {
   assert.ok(Math.abs(m.p[0].x - m.p[1].x) <= 901);
 });
 
-function aiMatch(l1, l2, seed, c1 = 'kaito', c2 = 'sora', bot1) {
+function aiMatch(l1, l2, seed, c1 = 'juno', c2 = 'orrel', bot1) {
   const m = createMatch({ p1: c1, p2: c2, seed });
   const a1 = createAI(l1), a2 = createAI(l2);
   let n = 0;
@@ -150,7 +150,7 @@ test('AI vs AI matches finish and hard beats easy most of the time', () => {
 
 test('idle player loses to every difficulty; mash bot loses to hard', () => {
   for (const lvl of ['easy', 'normal', 'hard']) {
-    const r = aiMatch(null, lvl, 7, 'kaito', 'ryo', () => I());
+    const r = aiMatch(null, lvl, 7, 'juno', 'bram', () => I());
     assert.equal(r.winner, 1, `idle vs ${lvl}`);
   }
   let mashWins = 0;
@@ -227,12 +227,12 @@ test('mash bot loses to Normal AI and Normal blocks the jab pressure', () => {
 });
 
 test('arcade boss variant has more health and damage', () => {
-  const a = createMatch({ p1: 'kaito', p2: 'shuzen' }), b = createMatch({ p1: 'kaito', p2: 'shuzen', boss: true });
+  const a = createMatch({ p1: 'juno', p2: 'ashgar' }), b = createMatch({ p1: 'juno', p2: 'ashgar', boss: true });
   assert.ok(b.p[1].maxHp > a.p[1].maxHp && b.p[1].moves.H.dmg > a.p[1].moves.H.dmg && b.p[1].boss);
 });
 
 test('KO to match end takes under 2.5 s of sim time on the deciding round', () => {
-  const m = createMatch({ p1: 'kaito', p2: 'ryo' });
+  const m = createMatch({ p1: 'juno', p2: 'bram' });
   m.phase = 'fight'; m.wins[0] = 1; m.p[1].hp = 1;
   m.p[0].x = 700; m.p[1].x = 790;
   let n = 0;

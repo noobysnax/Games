@@ -1,16 +1,24 @@
 // CPU opponent. Uses the same Input interface as a human and only sees the opponent's state
 // as it was `react` frames ago, so it cannot react on frame 1.
-import { emptyInput, STAGE_W } from './sim.js';
+import { emptyInput, STAGE_W, EX_COST, BURST_COST } from './sim.js';
 
 // guard: keep blocking after being hit/blocking while the attacker is close. reversal: interrupt a pressure string
 // (jab / invulnerable special) once the attacker keeps pressing. preBlock: block in advance when the
 // opponent is in jab range and has been attacking a lot (covers the reaction window being longer than a jab).
 // tech: chance to break a throw by pressing H in time.
 export const LEVELS = {
-  easy:   { react: 34, block: 0.12, aggr: 0.3,  combo: 0.05, special: 0.05, superUse: 0.3,  antiAir: 0.12, throwP: 0.06, punish: 0.12, idle: 0.9,  guard: 0.05, reversal: 0.03, preBlock: 0.02, tech: 0.05 },
-  normal: { react: 16, block: 0.5,  aggr: 0.55, combo: 0.5,  special: 0.25, superUse: 0.7,  antiAir: 0.45, throwP: 0.25, punish: 0.6,  idle: 0.12, guard: 0.75, reversal: 0.5,  preBlock: 0.6, tech: 0.4 },
-  hard:   { react: 10, block: 0.78, aggr: 0.7,  combo: 0.9,  special: 0.35, superUse: 0.95, antiAir: 0.75, throwP: 0.45, punish: 0.9,  idle: 0.03, guard: 0.75, reversal: 0.7,  preBlock: 0.6, tech: 0.7 },
-  boss:   { react: 8,  block: 0.85, aggr: 0.8,  combo: 1.0,  special: 0.4,  superUse: 1.0,  antiAir: 0.85, throwP: 0.5,  punish: 0.95, idle: 0.0,  guard: 0.8,  reversal: 0.8,  preBlock: 0.7, tech: 0.8 },
+  easy:   { react: 34, block: 0.2, aggr: 0.36, combo: 0.05, special: 0.05, superUse: 0.3,  antiAir: 0.12, throwP: 0.06, punish: 0.12, idle: 0.7,  guard: 0.05, reversal: 0.03, preBlock: 0.02, tech: 0.05, mix: 0.05, height: 0.2, ex: 0.05, burst: 0.05, perfect: 0, air: 0.1, wake: 0.1 },
+  normal: { react: 16, block: 0.5,  aggr: 0.55, combo: 0.5,  special: 0.25, superUse: 0.7,  antiAir: 0.45, throwP: 0.25, punish: 0.6,  idle: 0.12, guard: 0.75, reversal: 0.5,  preBlock: 0.6, tech: 0.4, mix: 0.3, height: 0.6, ex: 0.3, burst: 0.35, perfect: 0.05, air: 0.3, wake: 0.3 },
+  hard:   { react: 10, block: 0.78, aggr: 0.7,  combo: 0.9,  special: 0.35, superUse: 0.95, antiAir: 0.75, throwP: 0.45, punish: 0.9,  idle: 0.03, guard: 0.75, reversal: 0.7,  preBlock: 0.6, tech: 0.7, mix: 0.5, height: 0.85, ex: 0.6, burst: 0.7, perfect: 0.14, air: 0.45, wake: 0.5 },
+  boss:   { react: 8,  block: 0.85, aggr: 0.8,  combo: 1.0,  special: 0.4,  superUse: 1.0,  antiAir: 0.85, throwP: 0.5,  punish: 0.95, idle: 0.0,  guard: 0.8,  reversal: 0.8,  preBlock: 0.7, tech: 0.8, mix: 0.6, height: 0.92, ex: 0.75, burst: 0.85, perfect: 0.2, air: 0.5, wake: 0.6 },
+};
+
+// Per-style habits, so opponents feel different to fight
+const STYLE = {
+  'All-rounder': { keep: 0, jump: 1, grab: 1 }, Zoner: { keep: 0.35, jump: 0.7, grab: 0.8 }, Brawler: { keep: -0.1, jump: 0.8, grab: 1 },
+  Speed: { keep: 0, jump: 1.2, grab: 0.8 }, Trapper: { keep: 0.25, jump: 0.8, grab: 0.8 }, Power: { keep: -0.05, jump: 0.7, grab: 1.2 },
+  Trickster: { keep: 0.15, jump: 1.1, grab: 1 }, Aerial: { keep: 0, jump: 2, grab: 0.7 }, Grappler: { keep: -0.2, jump: 0.8, grab: 2.2 },
+  'Zoner / Power': { keep: 0.15, jump: 0.6, grab: 1 },
 };
 
 export function createAI(level = 'normal') {
@@ -29,6 +37,13 @@ function moveReach(mv) {
 }
 
 export function aiInput(m, side, ai) {
+  const inp = think(m, side, ai);
+  // The CPU only gets perfect guards when its level says so, never by accident of reaction timing
+  if (inp.block) { if (!ai.guarding) ai.soft = m.rng() > ai.cfg.perfect; if (ai.soft) inp.soft = true; ai.guarding = true; } else ai.guarding = false;
+  return inp;
+}
+
+function think(m, side, ai) {
   const f = m.p[side];
   const opp = m.p[1 - side];
   ai.hist.push(snap(opp));
@@ -45,8 +60,13 @@ export function aiInput(m, side, ai) {
 
   const push = (inp, frames) => ai.plan.push({ inp, frames });
   const press = (btn, extra = {}, gap = 3) => { push({ ...extra, [btn]: true }, 2); push({ ...extra }, gap); };
-  const holdBlock = n => push({ block: true, [away]: true }, n);
-  const runPlan = () => { const st = ai.plan[0]; st.frames--; if (st.frames <= 0) ai.plan.shift(); return { ...emptyInput(), ...st.inp }; };
+  const st = STYLE[f.def.style] || STYLE['All-rounder'];
+  // Guard the height of the attack we have seen (or, on easier levels, only sometimes)
+  const lowSeen = (o.state === 'attack' && o.move?.guard === 'low') || m.projectiles.some(p => p.owner !== side && !p.dead && p.guard === 'low' && Math.abs(p.x - f.x) < 260);
+  const guardInp = () => (lowSeen && ai.reads ? { block: true, [away]: true, down: true } : { block: true, [away]: true });
+  if (m.frame % 30 === 0 || ai.reads === undefined) ai.reads = r() < c.height;
+  const holdBlock = n => push(guardInp(), n);
+  const runPlan = () => { const pl = ai.plan[0]; pl.frames--; if (pl.frames <= 0) ai.plan.shift(); return { ...emptyInput(), ...pl.inp }; };
 
   // Track pressure (how often the opponent starts attacks, as seen after the reaction delay)
   if (o.state === 'attack' && o.mf === 1) ai.pressure.push(m.frame);
@@ -63,8 +83,20 @@ export function aiInput(m, side, ai) {
   ai.lastState = f.state;
   if (stun(f.state) && prev !== f.state) { ai.contacts.push(m.frame); ai.plan = []; }
   while (ai.contacts.length && m.frame - ai.contacts[0] > 90) ai.contacts.shift();
-  if (f.state === 'blockstun') return { ...emptyInput(), block: true, [away]: true };
-  if (f.state === 'hitstun') return emptyInput();
+  if (f.state === 'blockstun') {
+    // releasing and re-pressing B just before a known multi-hit follow-up lands = perfect guard
+    if (r() < c.perfect * 0.25) return { ...emptyInput(), [away]: true };
+    return { ...emptyInput(), ...guardInp() };
+  }
+  if (f.state === 'hitstun' || f.state === 'juggle') {
+    if (f.combo >= 3 && !f.burstUsed && f.meter >= BURST_COST && (f.comboDmg > 130 || f.hp < 250) && r() < c.burst * 0.12) return { ...emptyInput(), super: true };
+    return emptyInput();
+  }
+  if (f.state === 'crushed' || f.state === 'stagger') return emptyInput();
+  if (f.state === 'down') {
+    if (ai.wakeAt !== m.round * 1e6 + f.stats.hits) { ai.wakeAt = m.round * 1e6 + f.stats.hits; ai.wakeDir = r() < c.wake ? (r() < 0.6 ? away : toward) : ''; }
+    return { ...emptyInput(), ...(ai.wakeDir ? { [ai.wakeDir]: true } : {}) };
+  }
   // Grabbed: try to tech the throw (needs a fresh H press inside the tech window)
   if (f.state === 'thrown') {
     if (prev !== 'thrown') ai.techTry = r() < c.tech ? 2 + Math.floor(r() * 6) : -1;
@@ -95,13 +127,27 @@ export function aiInput(m, side, ai) {
     Math.abs(p.x - f.x) < 420 && (p.vx === 0 || Math.sign(f.x - p.x) === Math.sign(p.vx)));
   const threat = projSeen || (o.state === 'attack' && o.move && o.mf < o.move.startup + o.move.active && dist < moveReach(o.move) + 60);
   if (ai.plan.length && threat && f.state !== 'attack') {
-    const st = ai.plan[0].inp;
-    if (!st.light && !st.heavy && !st.special && !st.super && !st.block) ai.plan = [];
+    const pi = ai.plan[0].inp;
+    if (!pi.light && !pi.heavy && !pi.special && !pi.super && !pi.block) ai.plan = [];
   }
   // Keep executing the current plan
   if (ai.plan.length) return runPlan();
   const busy = !['idle', 'walk', 'crouch', 'land', 'jump'].includes(f.state);
   if (busy) return emptyInput();
+
+  // 0) A staggered or guard-crushed opponent is a free combo
+  if ((o.state === 'crushed' || o.state === 'stagger') && f.y <= 0) {
+    if (dist > 105) return { ...emptyInput(), [toward]: true };
+    comboString(ai, f, c, r, toward);
+    return runPlan();
+  }
+  // Airborne: dive, air special or a jump-in depending on where the opponent is
+  if (f.y > 45 && f.state === 'jump' && !f.airUsed && r() < c.air * 0.09 * st.jump) {
+    const js = f.moves.JS;
+    if (js && f.cd <= 0 && dist < (js.kind === 'dive' ? 300 : 480) && dist > 40 && f.vy < 6) { press('special', {}, 6); return runPlan(); }
+    if (!f.airDashed && dist > 220 && dist < 480 && r() < 0.4) return { ...emptyInput(), dash: towardDir };
+    if (dist < 150) { press(r() < 0.6 ? 'heavy' : 'light', {}, 6); return runPlan(); }
+  }
 
   // 1) Defend against attacks we have "seen"
   const oAttacking = o.state === 'attack' && o.move && o.mf < o.move.startup + o.move.active;
@@ -177,9 +223,18 @@ export function aiInput(m, side, ai) {
 
   // 5) Neutral game
   const hasProj = f.moves.S.kind === 'projectile';
+  // Zoners step back to their own range; grapplers never do
+  if (st.keep > 0 && dist < 260 && dist > 115 && r() < st.keep * 0.4 && f.x > 200 && f.x < STAGE_W - 200) { push({ [away]: true }, 10 + Math.floor(r() * 12)); return emptyInput(); }
+  if (f.moves.S3 && f.cd <= 0 && dist > 115 && dist < 420 && r() < c.special * 0.4) {
+    const s3 = f.moves.S3, rs = s3.proj ? (s3.proj.speed ? 420 : 330) : s3.kind === 'teleport' ? 420 : moveReach(s3) - 30;
+    if (dist < rs) { press('special', { [toward]: true }, 18); return emptyInput(); }
+  }
+  if (f.meter >= EX_COST && f.meter < 90 && hasProj && dist > 240 && r() < c.ex * 0.05) { press('super', {}, 18); return emptyInput(); }
   if (dist < 115) {
     const rr = r();
-    if (rr < c.throwP * 0.5 && opp.state !== 'jump') { press('heavy', { [toward]: true }, 14); }
+    const grab = f.moves.S.kind === 'grab' && f.cd <= 0;
+    if (rr < c.throwP * 0.5 * st.grab && opp.state !== 'jump') { if (grab && r() < 0.65) press(f.meter >= EX_COST && r() < c.ex * 0.4 ? 'super' : 'special', {}, 18); else press('heavy', { [toward]: true }, 14); }
+    else if (r() < c.mix * 0.3) lowOrHigh(ai, f, c, r, toward);
     else if (rr < 0.15 + (1 - c.aggr) * 0.25) { push({ [away]: true }, 10 + Math.floor(r() * 12)); }
     else if (rr < 0.25 + (1 - c.aggr) * 0.3) { holdBlock(10 + Math.floor(r() * 10)); }
     else comboString(ai, f, c, r, toward);
@@ -222,9 +277,10 @@ function comboString(ai, f, c, r, toward) {
   const push = (inp, frames) => ai.plan.push({ inp, frames });
   const press = (btn, extra = {}, gap = 3) => { push({ ...extra, [btn]: true }, 2); push({ ...extra }, gap); };
   const len = r() < c.combo ? 3 : 1 + Math.floor(r() * 2);
-  for (let i = 0; i < len; i++) press('light', {}, 4);
+  for (let i = 0; i < len; i++) press('light', i === 0 && r() < c.mix * 0.4 ? { down: true } : {}, 4);
   const rr = r();
-  if (rr < c.combo * 0.55 && f.cd <= 0) press('special', r() < 0.3 ? { down: true } : {}, 16);
+  if (f.meter >= EX_COST && f.meter < 100 && r() < c.ex * 0.3) press('super', {}, 16);
+  else if (rr < c.combo * 0.55 && f.cd <= 0) press('special', r() < 0.3 ? { down: true } : {}, 16);
   else if (rr < c.combo * 0.8) press('heavy', r() < 0.35 ? { down: true } : {}, 14);
   else push({}, 6);
   if (f.meter >= 100 && r() < c.superUse * 0.6) press('super', {}, 10);
@@ -239,4 +295,14 @@ function punishString(ai, f, c, r, toward, dist) {
   if (f.cd <= 0 && (S.kind === 'rush' || S.kind === 'teleport') && dist <= reach(S) + 10) { push({ special: true }, 2); push({}, 16); return true; }
   if (dist <= reach(f.moves.H) + 10) { push({ heavy: true }, 2); push({}, 14); return true; }
   return false;
+}
+
+// Open up a guarding opponent: a low string, an overhead special, or a hop-in
+function lowOrHigh(ai, f, c, r, toward) {
+  const push = (inp, frames) => ai.plan.push({ inp, frames });
+  const press = (btn, extra = {}, gap = 3) => { push({ ...extra, [btn]: true }, 2); push({ ...extra }, gap); };
+  const k = r();
+  if (k < 0.45) { press('light', { down: true }, 4); press('light', {}, 4); press('light', {}, 4); if (r() < c.combo && f.cd <= 0) press('special', {}, 14); }
+  else if (k < 0.75 && f.moves.S3?.guard && f.cd <= 0) press('special', { [toward]: true }, 18);
+  else { push({ up: true, [toward]: true }, 3); push({ [toward]: true }, 14); push({ heavy: true }, 2); push({}, 12); }
 }
