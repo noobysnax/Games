@@ -1,7 +1,7 @@
 // Greedy mesher: turns a box of the voxel grid into merged quads, one material per quad.
 // Works on any array laid out like the world ((y * sz + z) * sx + x), so falling pieces reuse it.
 
-import { MAT } from './config.js';
+import { MAT, ID } from './config.js';
 
 const PAL = new Uint8Array(64 * 4);
 MAT.forEach((m, i) => {
@@ -10,10 +10,22 @@ MAT.forEach((m, i) => {
   PAL[i * 4 + 3] = m.glow > 0 ? 128 + Math.round(m.glow * 127) : Math.round(Math.min(1, m.jit / 0.4) * 127);
 });
 
+// roughness and metalness per material (0..255), for the physically based shading
+const PBR = new Uint8Array(64 * 2);
+{
+  const set = (ids, rough, metal = 0) => { for (const i of [].concat(ids)) { PBR[i * 2] = Math.round(rough * 255); PBR[i * 2 + 1] = Math.round(metal * 255); } };
+  for (let i = 0; i < 64; i++) set(i, 0.9, 0);
+  set(ID.GLASS, 0.06, 0.75); set([ID.STEEL, ID.HAZ4, ID.BLK4], 0.32, 0.9); set(ID.SHEET, 0.42, 0.85); set(ID.RUST, 0.72, 0.45);
+  set([ID.PAINT_B, ID.PAINT_Y], 0.4, 0.35); set(ID.GOLD, 0.22, 1); set([ID.ALLOY, ID.ALLOY_GLOW], 0.28, 0.9); set(ID.TILE, 0.38); set(ID.LABTILE, 0.2);
+  set(ID.ASPHALT, 0.78); set([ID.CONC, ID.CONC_B, ID.HAZ3, ID.BLK3], 0.82); set([ID.WALL, ID.WALL_B], 0.7, 0.1); set([ID.TIMBER, ID.TIMBER_D], 0.74);
+  set([ID.BLOOD, ID.FLESH], 0.3); set(ID.BONE, 0.5); set([ID.LAMP, ID.SCREEN, ID.RED_LAMP, ID.CORE], 0.3); set(ID.FUEL, 0.35, 0.4); set(ID.LEAF, 0.7); set(ID.BOSS_PLATE, 0.5, 0.5);
+}
+
+let R = new Uint8Array(1 << 16);
 let P = new Float32Array(1 << 16), N = new Int8Array(1 << 16), C = new Uint8Array(1 << 17), I = new Uint32Array(1 << 16);
 let mask = new Int16Array(64 * 64);
 function grow(nv, ni) {
-  if (nv * 3 > P.length) { const p = new Float32Array(P.length * 2); p.set(P); P = p; const n = new Int8Array(N.length * 2); n.set(N); N = n; const c = new Uint8Array(C.length * 2); c.set(C); C = c; }
+  if (nv * 3 > P.length) { const p = new Float32Array(P.length * 2); p.set(P); P = p; const n = new Int8Array(N.length * 2); n.set(N); N = n; const c = new Uint8Array(C.length * 2); c.set(C); C = c; const rr = new Uint8Array(R.length * 2); rr.set(R); R = rr; }
   if (ni > I.length) { const i = new Uint32Array(I.length * 2); i.set(I); I = i; }
 }
 
@@ -57,7 +69,7 @@ export function meshBox(data, sx, sy, sz, lo, hi, org = [0, 0, 0]) {
           const du = (c === 1 || c === 2) ? ww : 0, dv = c >= 2 ? hh : 0, o = (nv + c) * 3;
           P[o + d] = x[d] - org[d]; P[o + u] = x[u] + du - org[u]; P[o + v] = x[v] + dv - org[v];
           N[o] = N[o + 1] = N[o + 2] = 0; N[o + d] = sgn;
-          const co = (nv + c) * 4; C[co] = PAL[mat * 4]; C[co + 1] = PAL[mat * 4 + 1]; C[co + 2] = PAL[mat * 4 + 2]; C[co + 3] = PAL[mat * 4 + 3];
+          const co = (nv + c) * 4; C[co] = PAL[mat * 4]; C[co + 1] = PAL[mat * 4 + 1]; C[co + 2] = PAL[mat * 4 + 2]; C[co + 3] = PAL[mat * 4 + 3]; R[(nv + c) * 2] = PBR[mat * 2]; R[(nv + c) * 2 + 1] = PBR[mat * 2 + 1];
         }
         if (sgn > 0) { I[ni] = nv; I[ni + 1] = nv + 1; I[ni + 2] = nv + 2; I[ni + 3] = nv; I[ni + 4] = nv + 2; I[ni + 5] = nv + 3; }
         else { I[ni] = nv; I[ni + 1] = nv + 2; I[ni + 2] = nv + 1; I[ni + 3] = nv; I[ni + 4] = nv + 3; I[ni + 5] = nv + 2; }
@@ -67,6 +79,6 @@ export function meshBox(data, sx, sy, sz, lo, hi, org = [0, 0, 0]) {
       }
     }
   }
-  return { pos: P.slice(0, nv * 3), nrm: N.slice(0, nv * 3), col: C.slice(0, nv * 4), idx: I.slice(0, ni), quads: nv / 4 };
+  return { pos: P.slice(0, nv * 3), nrm: N.slice(0, nv * 3), col: C.slice(0, nv * 4), pbr: R.slice(0, nv * 2), idx: I.slice(0, ni), quads: nv / 4 };
 }
 export const palette = PAL;

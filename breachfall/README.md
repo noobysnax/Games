@@ -153,6 +153,20 @@ when everyone is down.
 
 M toggles sound. If the page cannot capture the mouse (some embedded views), hold a mouse button and drag to look.
 
+## Graphics
+
+Three quality levels, in the pause menu. Quality is chosen when the page loads; change it and reload to switch
+between the simple and the physically based materials.
+
+| | Light | Balanced | Cinematic |
+|---|---|---|---|
+| Materials | diffuse only | physically based: roughness and metalness per material, sky reflections | same |
+| Puddles, voxel bevels, sun-tinted fog | fog only | yes | yes |
+| Light shafts, bloom, colour grade, grain | no | yes | yes |
+| Anti-aliasing | none | FXAA | 4× MSAA |
+| Shadow map | 1024 | 2048 | 4096 |
+| Resolution scale | 1× | up to 1.25× | up to 2× |
+
 ## How it is put together
 
 | File | What it does |
@@ -161,7 +175,7 @@ M toggles sound. If the page cannot capture the mouse (some embedded views), hol
 | `src/voxels.js` | The voxel grid: ray casts, ragged-sphere carving per tier, and the flood fill that finds pieces no longer connected to the ground. |
 | `src/map.js`, `src/districts.js` | The level, written straight into the grid: the old compound and the Undercroft, then downtown, the rail yard and docks, and the park. |
 | `src/mesher.js` | Greedy mesher, shared by the 32³ world chunks and every falling piece. |
-| `src/gfx.js` | Renderer: chunk meshes, per-voxel colour grain, soft occlusion from a half-resolution copy of the grid in a 3D texture, sun shadows, lamp lights, bloom. |
+| `src/gfx.js` | Renderer: chunk meshes, the voxel shader (physically based materials, sky reflections, edge bevels, rain puddles, soft occlusion from a 3D copy of the grid, sun-tinted fog), cloud sky, sun shadows that follow the player, lamp lights, light shafts, bloom, anti-aliasing and the final grade. |
 | `src/fx.js` | Debris, fire and smoke, and the rigid bodies: pieces that break off, zombie limbs, held and thrown chunks. |
 | `src/nav.js` | Two-layer walkable grid (street level and underground, joined by the stairs), rebuilt after every break, with a distance field to the nearest player. |
 | `src/zombies.js` | The horde and the Warden: pathing, clawing, attacks, per-part hit tests, gibs, and the mirrored copy co-op clients draw. |

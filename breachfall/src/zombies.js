@@ -27,7 +27,7 @@ export class Horde {
     this.gfx = gfx; this.world = world; this.nav = nav; this.fx = fx; this.audio = audio;
     this.list = []; this.byId = new Map(); this.nid = 0;
     this.replica = false;         // true on co-op clients: positions come from the host
-    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), CAP * PARTS);
+    this.mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), gfx.pbr ? new THREE.MeshStandardMaterial({ roughness: 0.72, envMapIntensity: 0.3 }) : new THREE.MeshLambertMaterial(), CAP * PARTS);
     this.mesh.castShadow = true; this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.count = 0;
     this.mesh.setColorAt(0, _c.set(1, 1, 1));
     this.eyes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 2.2, 0.4) }), CAP);

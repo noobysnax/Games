@@ -72,7 +72,7 @@ for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <
 export class Fx {
   constructor(gfx, world, audio) {
     this.gfx = gfx; this.world = world; this.audio = audio;
-    this.chips = new Pool(gfx.scene, gfx.q.debris, new THREE.MeshLambertMaterial(), true);
+    this.chips = new Pool(gfx.scene, gfx.q.debris, gfx.pbr ? new THREE.MeshStandardMaterial({ roughness: 0.8, envMapIntensity: 0.3 }) : new THREE.MeshLambertMaterial(), true);
     this.glow = new Pool(gfx.scene, 700, new THREE.MeshBasicMaterial({ fog: false }), false);
     this.bodies = []; this.byId = new Map(); this.uid = 0;
     this.onImpact = null;      // (body, x, y, z, speed, nx, ny, nz) when a piece hits the world
