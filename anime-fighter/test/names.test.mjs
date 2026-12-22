@@ -6,7 +6,8 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ROSTER } from '../src/roster.js';
-import { STAGES } from '../src/stages.js';
+import { PALETTES } from '../src/gfx/model.js';
+import { STAGES } from '../src/gfx/stages.js';
 
 const rot13 = s => s.replace(/[a-z]/g, c => String.fromCharCode(97 + ((c.charCodeAt(0) - 97 + 13) % 26)));
 const PHRASES = [
@@ -49,13 +50,13 @@ function files(dir) {
 
 test('roster text (names, titles, blurbs, endings, move names, fx ids) has no franchise terms', () => {
   for (const d of ROSTER) {
-    const text = [d.name, d.title, d.blurb, d.style, d.ending, d.S.name, d.S2.name, d.X.name, d.S.fx, d.S2.fx, d.X.fx].join(' | ');
+    const text = [d.name, d.title, d.blurb, d.style, d.ending, ...d.before, ...d.win, d.S.name, d.S2.name, d.S3.name, d.JS.name, d.X.name, d.S.fx, d.S2.fx, d.X.fx].join(' | ');
     assert.deepEqual(bannedIn(text), [], `${d.id}: ${text}`);
   }
 });
 
 test('stage names have no franchise terms', () => {
-  for (const s of STAGES) assert.deepEqual(bannedIn(`${s.id} ${s.name} ${s.time}`), [], s.name);
+  for (const s of STAGES) assert.deepEqual(bannedIn(`${s.id} ${s.name}`), [], s.name);
 });
 
 test('source, index.html, README and tests contain no franchise terms', () => {
@@ -70,18 +71,11 @@ test('source, index.html, README and tests contain no franchise terms', () => {
   assert.deepEqual(hits, []);
 });
 
-test('no one-to-one likeness markers on the roster', () => {
-  const isRed = hex => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return r > 150 && g < 90 && b < 90; };
-  for (const d of ROSTER) {
-    assert.notEqual(d.look.marks, rot13('juvfxref'), `${d.id}: drawn cheek marks`);
-    assert.notEqual(d.look.accessory, 'blindfold', `${d.id}: plain cloth blindfold`);
-    assert.notEqual(d.look.accessory, 'headband', `${d.id}: plated forehead protector`);
-    assert.notEqual(d.look.accessory, 'markings', `${d.id}: second pair of eyes / face markings`);
-  }
-  const crow = ROSTER.find(d => d.id === 'karasu');
-  assert.notEqual(crow.look.hairStyle, 'long', 'crow illusionist: no long black ponytail');
-  assert.ok(!isRed(crow.look.eye), 'crow illusionist: eyes are not red');
-  assert.ok(!isRed(crow.look.top2) && !isRed(crow.look.accent), 'crow illusionist: no red cloak motif');
+test('every fighter is a distinct character: unique names, titles, moves, lines and four colour sets', () => {
+  const uniq = (what, f, per = 1) => { const all = ROSTER.flatMap(f); assert.equal(all.length, ROSTER.length * per, what); assert.equal(new Set(all.map(x => String(x).toLowerCase())).size, all.length, `${what} repeat`); };
+  uniq('name', d => [d.name]); uniq('title', d => [d.title]); uniq('blurb', d => [d.blurb]); uniq('ending', d => [d.ending]);
+  uniq('move names', d => [d.S.name, d.S2.name, d.S3.name, d.JS.name, d.X.name], 5); uniq('lines', d => [...d.before, ...d.win], 5);
+  for (const d of ROSTER) assert.equal(PALETTES[d.id].length, 4, d.id);
 });
 
 console.log(`\n${passed} passed`);

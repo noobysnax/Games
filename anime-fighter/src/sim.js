@@ -274,7 +274,7 @@ function applyHit(m, atk, def, h, inpDef, hx, hy, isProj, hitIdx = 0) {
     def.vx = dir * (h.kb || 4) * 0.7;
   }
   if (h.pull) def.vx = -dir * h.pull;
-  emit(m, { type: 'hit', side: def.side, x: hx, y: hy, power, dmg, combo: def.combo, fx: h.fx || h.kind });
+  emit(m, { type: 'hit', side: def.side, x: hx, y: hy, power, dmg, combo: def.combo, fx: h.fx || h.kind, mid: h.mid || h.id });
   if (def.combo >= 2) emit(m, { type: 'combo', side: atk.side, count: def.combo });
   if (def.hp <= 0) koFighter(m, def, dir);
   return 'hit';
@@ -383,7 +383,7 @@ function updateFighter(m, f, opp, inp) {
         if (!f.grabMv?.super && !f.grabMv?.ex) f.meter = Math.min(100, f.meter + 10);
         m.hitstop = f.grabMv?.super ? 16 : 9; m.shake = f.grabMv ? 14 : 8;
         opp.x = f.x + f.facing * 40;
-        emit(m, { type: 'hit', side: opp.side, x: opp.x, y: 90, power: f.grabMv ? 3 : 2, dmg: tdmg, combo: 1, fx: f.grabMv ? f.grabMv.fx : 'throw' });
+        emit(m, { type: 'hit', side: opp.side, x: opp.x, y: 90, power: f.grabMv ? 3 : 2, dmg: tdmg, combo: 1, fx: f.grabMv ? f.grabMv.fx : 'throw', mid: f.grabMv ? f.grabMv.id : 'T' });
         if (opp.hp <= 0) koFighter(m, opp, f.facing);
         else { opp.timer = 1; opp.facing = -f.facing; }
       }
@@ -585,7 +585,7 @@ function spawnProjectile(m, f, opp, mv) {
       owner: f.side, x, y, vx: p.track ? 0 : f.facing * (p.speed + (i - (n - 1) / 2) * (p.spread || 0)), vy: p.vy || 0, w: p.w, h: p.h, life: p.life, age: 0,
       delay: p.delay || 0, hits: p.hits || 1, hitInterval: p.hitInterval || 99, hitsDone: 0, lastHit: -99,
       dmg: mv.dmg, hitstun: mv.hitstun, blockstun: mv.blockstun, kb: mv.kb, chip: mv.chip, pull: p.pull, guard: mv.guard, launch: mv.launch,
-      kind: p.kind, low: p.low, super: mv.super, ex: mv.ex, fx: mv.fx, facing: f.facing, dead: false, id: ++m.pid,
+      kind: p.kind, mid: mv.id, low: p.low, super: mv.super, ex: mv.ex, fx: mv.fx, facing: f.facing, dead: false, id: ++m.pid,
     });
     emit(m, { type: 'projectile', side: f.side, kind: p.kind, x, y });
   }

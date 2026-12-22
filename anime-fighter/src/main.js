@@ -1,670 +1,260 @@
-// App shell: screens, game loop (fixed 60 Hz), arcade ladder, versus, training, tutorial, pause, results.
-import { createMatch, step, emptyInput, FPS, moveList } from './sim.js';
-import { ROSTER, getFighter } from './roster.js';
+// App shell: menus, modes and the main loop. The simulation runs at a fixed 60 Hz; the 3D scene and HUD read from it.
+import { createMatch, step, emptyInput, moveList, EX_COST, BURST_COST, hurtBox } from './sim.js';
+import { ROSTER, BOSS, OLD_IDS, getFighter } from './roster.js';
 import { createAI, aiInput } from './ai.js';
-import { createRenderer, resize, render, setRenderScale, onEvent as fxEvent, STAGES, SCALE_MIN } from './render.js';
-import { drawPortrait } from './fighterArt.js';
-import { createInput, readInput, setControlsVisible, setSuperReady } from './input.js';
+import { createInput, readInput, readInput2, setControlsVisible, setStar, pollPads } from './input.js';
+import { TRIALS } from './trials.js';
+import { hud } from './hud.js';
 import * as audio from './audio.js';
+import { Scene } from './gfx/scene.js';
+import { STAGES } from './gfx/stages.js';
+import { PALETTES, PAL_NAMES } from './gfx/model.js';
+import { B } from './gfx/rig.js';
 
-const $ = s => document.querySelector(s);
-const $$ = s => [...document.querySelectorAll(s)];
-const store = {
-  get(k, d) { try { const v = localStorage.getItem('acc.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('acc.' + k, JSON.stringify(v)); } catch (e) {} },
-};
-
-const canvas = $('#game');
-const R = createRenderer(canvas);
-const input = createInput(document.body);
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const store = { get(k, d) { try { const v = localStorage.getItem('acc.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('acc.' + k, JSON.stringify(v)); } catch (e) { /* private mode */ } } };
+const now = id => { const n = OLD_IDS[id] || id; return ROSTER.some(r => r.id === n) ? n : ''; };
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+const LV = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 
-const G = {
-  screen: 'title', mode: null, match: null, ai: null, paused: false, speed: 1,
-  sel: { p1: store.get('lastP1', 'kaito'), p2: 'sora', difficulty: store.get('difficulty', 'normal'), stage: -1, picking: 1, focus: 0 },
-  arcade: null, training: { dummy: 'stand' }, tutorial: null, hitboxes: false,
-  fps: 0, frameTimes: [], resultTimer: 0, safe: { t: 0, r: 0, b: 0, l: 0 },
-};
+// ---------- saved progress ----------
+const save = Object.assign({ wins: 0, losses: 0, clears: {}, bestCombo: 0, survival: 0, time: 0, trials: {} }, store.get('stats', {}));
+save.clears = Object.fromEntries(Object.entries(save.clears || {}).map(([k, v]) => [now(k), v]).filter(([k]) => k));
+const keep = () => store.set('stats', save);
+const trialsDone = id => (save.trials[id] || []).length;
+const unlocked = (id, p) => p < 2 || (p === 2 ? trialsDone(id) >= TRIALS[id].length || save.survival >= 5 : !!save.clears[id]);
+const LOCK = [null, null, id => `Finish all of ${getFighter(id).name}'s trials, or win 5 in Survival`, id => `Clear Story with ${getFighter(id).name}`];
 
-// ---------------- layout ----------------
-function readSafe() {
-  const cs = getComputedStyle($('#safeProbe'));
-  G.safe = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
-}
-function layout() {
-  readSafe();
-  const w = window.innerWidth, h = window.innerHeight;
-  const portrait = h > w * 1.05;
-  document.body.classList.toggle('portrait', portrait);
-  document.body.classList.toggle('short', !portrait && h < 360);
-  let rect;
-  if (portrait) {
-    const gh = Math.round(Math.min(h * 0.56, w * 1.05));
-    rect = { x: 0, y: 0, w, h: gh };
-    document.documentElement.style.setProperty('--gameH', gh + 'px');
-  } else {
-    rect = { x: 0, y: 0, w, h };
-    document.documentElement.style.setProperty('--gameH', h + 'px');
-  }
-  resize(R, w, h, rect);
-  if (G.screen === 'vs') drawVs();
-}
-window.addEventListener('resize', layout);
-window.addEventListener('orientationchange', () => setTimeout(layout, 120));
+const opt = Object.assign({ quality: 'auto', shake: true, flash: true, vibrate: true, numbers: true, size: 1, opacity: 0.8, lefty: false }, store.get('opt', {}));
+const G = { screen: 'boot', mode: 'attract', m: null, ai: [null, null], paused: false, speed: 1, sel: null, run: null, coach: null, dummy: store.get('dummy', 'stand'), boxes: false, view: {}, acc: 0, last: 0, t: 0, ticks: 0, fps: 60, slow: 0, spin: 0 };
 
-// ---------------- screens ----------------
-function show(id) {
-  G.screen = id;
-  $$('.screen').forEach(s => s.classList.toggle('active', s.id === id));
-  $('#fightUI').classList.toggle('active', id === 'fight');
-  setControlsVisible(input, id === 'fight' && (isTouch || input.usingTouch));
-  clearKFocus();
-  if (id === 'title') drawTitleArt();
-}
-function openModal(id, on = true) { $('#' + id).classList.toggle('active', on); clearKFocus(); }
-function modalOpen() { return $$('.modal.active').pop(); }
-function toast(msg, ms = 1800) { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', ms); }
+let scene; try { scene = new Scene($('#game'), 'medium'); } catch (e) { if (String(e.message) !== 'webgl2') console.error(e); $('#boot').classList.remove('active'); $('#nogl').hidden = false; throw e; }
+const input = createInput(document.body);
 
-// ---------------- title ----------------
-function titleMeta() {
-  const st = store.get('stats', { wins: 0, losses: 0, clears: {}, bestCombo: 0 });
-  const n = Object.keys(st.clears || {}).length;
-  $('#titleMeta').textContent = `Arcade cleared with ${n}/${ROSTER.length} fighters · Best combo ${st.bestCombo || 0} · Record ${st.wins || 0}W ${st.losses || 0}L`;
-  $('#keyHint').hidden = isTouch;
-}
-function drawTitleArt() {
-  titleMeta();
-  const c = $('#titleArt'); const r = c.getBoundingClientRect();
-  const dpr = Math.min(2, devicePixelRatio || 1);
-  c.width = r.width * dpr; c.height = r.height * dpr;
-  const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const picks = ['kaito', 'sora', 'ryo', 'karasu'];
-  const sz = Math.min(r.height * 0.32, r.width * 0.28);
-  picks.forEach((id, i) => {
-    const x = r.width * (0.25 + 0.22 * i) + (i % 2 ? 0 : 0);
-    const y = r.height * (i % 2 ? 0.62 : 0.42);
-    ctx.globalAlpha = 0.95;
-    drawPortrait(ctx, getFighter(id), x, y, sz * (i % 2 ? 0.95 : 1.1), i < 2 ? 1 : -1, 0);
-  });
-}
-$('#muteBtn').addEventListener('click', () => { audio.unlockAudio(); audio.setMuted(!audio.isMuted()); syncAudioBtns(); });
-$('#musicBtn').addEventListener('click', () => { audio.unlockAudio(); audio.setMusic(!audio.isMusicOn()); syncAudioBtns(); });
-$('#fsBtn').addEventListener('click', toggleFullscreen);
-function syncAudioBtns() {
-  $('#muteBtn').textContent = audio.isMuted() ? '🔇' : '🔊';
-  $('#musicBtn').style.opacity = audio.isMusicOn() ? 1 : 0.4;
-  $('#mute2').textContent = 'Sound: ' + (audio.isMuted() ? 'off' : 'on');
-}
-function toggleFullscreen() {
-  const d = document;
-  try {
-    if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
-    else {
-      const el = d.documentElement; const fn = el.requestFullscreen || el.webkitRequestFullscreen;
-      if (!fn) { toast('Fullscreen not supported here. On iPhone: Share → Add to Home Screen'); return; }
-      const p = fn.call(el, { navigationUI: 'hide' });
-      if (p && p.then) p.then(() => { try { screen.orientation?.lock?.('landscape').catch(() => {}); } catch (e) {} }).catch(() => toast('Fullscreen was blocked'));
-    }
-  } catch (e) { toast('Fullscreen not available'); }
+// ---------- layout ----------
+const portrait = () => innerHeight > innerWidth * 1.05;
+function layout() { document.body.classList.toggle('portrait', portrait()); scene.resize(innerWidth, innerHeight); const o = $('#overlay'); o.width = innerWidth; o.height = innerHeight; }
+addEventListener('resize', layout); addEventListener('orientationchange', () => setTimeout(layout, 150));
+function applyOpt() {
+  const q = opt.quality === 'auto' ? (isTouch ? 'medium' : 'high') : opt.quality; if (scene.qn !== q) { scene.setQuality(q); scene.scale = 1; } scene.reduce.motion = !opt.shake || matchMedia('(prefers-reduced-motion: reduce)').matches; scene.reduce.flash = !opt.flash; hud.numbers = opt.numbers; input.vibrate = opt.vibrate;
+  const r = document.documentElement.style; document.body.style.setProperty('--bs', opt.size * (portrait() ? 0.92 : 1)); r.setProperty('--bo', opt.opacity); document.body.classList.toggle('lefty', opt.lefty); store.set('opt', opt); $('#muteBtn').classList.toggle('muted', audio.isMuted());
 }
 
-// ---------------- select ----------------
-function buildGrid() {
-  const grid = $('#grid');
-  grid.innerHTML = '';
-  const clears = store.get('stats', {}).clears || {};
-  ROSTER.forEach((def, i) => {
-    const b = document.createElement('button');
-    b.className = 'card'; b.dataset.id = def.id; b.dataset.i = i;
-    b.innerHTML = `<canvas></canvas><span class="nm">${def.name}</span>${clears[def.id] ? '<span class="clr" title="Arcade cleared">★ CLEAR</span>' : ''}`;
-    b.addEventListener('click', () => { pickCard(def.id); });
-    grid.appendChild(b);
-  });
-  requestAnimationFrame(drawCards);
-}
-function drawCards() {
-  $$('#grid .card').forEach(card => {
-    const c = card.querySelector('canvas'); const r = c.getBoundingClientRect();
-    if (!r.width) return;
-    const dpr = Math.min(2, devicePixelRatio || 1);
-    c.width = r.width * dpr; c.height = r.height * dpr;
-    const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const def = getFighter(card.dataset.id);
-    const g = ctx.createLinearGradient(0, 0, 0, r.height);
-    g.addColorStop(0, def.look.aura); g.addColorStop(1, '#0d0a14');
-    ctx.fillStyle = g; ctx.globalAlpha = 0.55; ctx.fillRect(0, 0, r.width, r.height); ctx.globalAlpha = 1;
-    drawPortrait(ctx, def, r.width / 2, r.height * 0.42, r.height * 0.5, 1, 0);
-  });
-}
-function selectTitles() {
-  const s = G.sel;
-  const step = G.mode === 'versus' ? (s.picking === 1 ? 'Step 1 of 2 · You' : 'Step 2 of 2 · CPU opponent') : G.mode === 'arcade' ? 'Arcade' : G.mode === 'training' ? 'Training' : '';
-  $('#selStep').textContent = step;
-  $('#selTitle').textContent = s.picking === 1 ? 'Choose your fighter' : 'Choose your opponent';
-  $('#confirmBtn').textContent = G.mode === 'versus' && s.picking === 1 ? 'Next →' : G.mode === 'training' ? 'Train' : 'Fight!';
-}
-function pickCard(id) {
-  audio.unlockAudio(); audio.play('ui');
-  if (G.sel.picking === 1) G.sel.p1 = id; else G.sel.p2 = id;
-  refreshSelect();
-}
-function refreshSelect() {
-  const s = G.sel;
-  const cur = s.picking === 1 ? s.p1 : s.p2;
-  $$('#grid .card').forEach(c => {
-    c.classList.toggle('sel', c.dataset.id === cur);
-    c.classList.toggle('taken', s.picking === 2 && c.dataset.id === s.p1);
-  });
-  const def = getFighter(cur);
-  const st = def.stats;
-  const bar = (v, lo, hi) => `<div class="bar"><i style="width:${Math.round(20 + 80 * (v - lo) / (hi - lo))}%"></i></div>`;
-  const style = def.style;
-  $('#info').innerHTML = `
-    <div class="nm">${def.name}</div><div class="tt">${def.title} · ${style}</div>
-    <p class="bl">${def.blurb}</p>
-    <div class="stats"><span>Power</span>${bar(st.power, 0.95, 1.15)}<span>Speed</span>${bar(st.speed, 0.88, 1.22)}<span>Health</span>${bar(st.hp, 880, 1110)}</div>
-    <div class="moves"><b>${def.S.name}</b><span>S</span><b>${def.S2.name}</b><span>↓ + S</span><b>★ ${def.X.name}</b><span>Super</span></div>`;
-  selectTitles();
-  buildOpts();
-}
-function buildOpts() {
-  const o = $('#selOpts');
-  const parts = [];
-  if (G.mode !== 'training') {
-    parts.push(`<div><div class="lbl">Difficulty</div><div class="seg" id="diffSeg">${['easy', 'normal', 'hard'].map(d => `<button data-diff="${d}" class="${G.sel.difficulty === d ? 'on' : ''}">${d}</button>`).join('')}</div></div>`);
-  }
-  if (G.mode === 'versus' || G.mode === 'training') {
-    const stg = G.sel.stage;
-    parts.push(`<div><div class="lbl">Stage</div><div class="seg" id="stageSeg"><button data-stage="-1" class="${stg < 0 ? 'on' : ''}">Random</button>${STAGES.map((s, i) => `<button data-stage="${i}" class="${stg === i ? 'on' : ''}">${s.id}</button>`).join('')}</div></div>`);
-  }
-  if (G.mode === 'versus' && G.sel.picking === 2) parts.push(`<button class="btn" data-act="randomOpp" style="min-height:44px">Random</button>`);
-  o.innerHTML = parts.join('');
-  o.querySelectorAll('[data-diff]').forEach(b => b.addEventListener('click', () => { G.sel.difficulty = b.dataset.diff; store.set('difficulty', b.dataset.diff); audio.play('ui'); buildOpts(); }));
-  o.querySelectorAll('[data-stage]').forEach(b => b.addEventListener('click', () => { G.sel.stage = +b.dataset.stage; audio.play('ui'); buildOpts(); }));
-}
-function openSelect(mode) {
-  G.mode = mode; G.sel.picking = 1;
-  show('select');
-  buildGrid(); refreshSelect();
-}
-function confirmSelect() {
-  audio.play('select');
-  const s = G.sel;
-  store.set('lastP1', s.p1);
-  if (G.mode === 'versus' && s.picking === 1) {
-    s.picking = 2;
-    if (s.p2 === s.p1) s.p2 = ROSTER[(ROSTER.findIndex(r => r.id === s.p1) + 1) % ROSTER.length].id;
-    refreshSelect(); return;
-  }
-  if (G.mode === 'arcade') startArcade();
-  else if (G.mode === 'versus') { const stage = s.stage < 0 ? Math.floor(Math.random() * STAGES.length) : s.stage; goVs({ p1: s.p1, p2: s.p2, stage, level: s.difficulty }); }
-  else if (G.mode === 'training') startFight({ p1: s.p1, p2: 'kaito', stage: s.stage < 0 ? 0 : s.stage, training: true });
+// ---------- screens ----------
+function show(id) { G.screen = id; $$('.screen').forEach(s => s.classList.toggle('active', s.id === id)); const f = id === 'fight'; hud.show(f); document.body.classList.toggle('fight', f); document.body.classList.toggle('lesson', f && !!G.coach); setControlsVisible(input, f && !input.two && (isTouch || input.usingTouch)); input.enabled = f; focusAt(-1); if (id === 'title') titleText(); }
+function modal(id, on = true) { $('#' + id).classList.toggle('active', on); focusAt(-1); }
+const topModal = () => $$('.modal.active').pop();
+function toast(t) { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => { e.style.display = 'none'; }, 2600); }
+const mmss = f => `${Math.floor(f / 3600)}:${String(Math.floor(f / 60) % 60).padStart(2, '0')}.${Math.floor(f % 60 / 6)}`;
+function titleText() { const n = Object.keys(save.clears).length; $('#titleMeta').textContent = save.wins + save.losses ? `Story cleared with ${n} of ${ROSTER.length}. Best combo ${save.bestCombo}. ${save.wins} wins, ${save.losses} losses.` : isTouch ? 'Turn your phone sideways for the widest view.' : 'Arrow keys and Enter work in every menu.'; if (save.survival) $('#mSurv').textContent = `Best run: ${save.survival}`; if (save.time) $('#mTime').textContent = `Best: ${mmss(save.time)}`; const t = ROSTER.reduce((a, r) => a + trialsDone(r.id), 0); if (t) $('#mTrial').textContent = `${t} of ${ROSTER.reduce((a, r) => a + TRIALS[r.id].length, 0)} landed`; }
+
+// ---------- portraits, rendered from the 3D models ----------
+const faces = {}; const faceKey = (id, p = 0) => id + p;
+function drawFace(id, pal = 0) {
+  const k = faceKey(id, pal); if (faces[k]) return faces[k]; const old = scene.actors, cam = { ...scene.cam }; scene.actors = []; scene.setFighters([[id, pal]]); const m = createMatch({ p1: id }); m.phase = 'fight'; m.p[0].x = 800; const a = scene.actors[0]; const big = ['moss', 'gantry', 'lumen', 'ashgar'].includes(id); const y = a.rig.rest[B.head][1] + (big ? 0.13 : 0.08); const c = PALETTES[id][pal].a; const bg = [1, 3, 5].map(i => (parseInt(c.slice(i, i + 2), 16) / 255) ** 2 * 0.35);
+  scene.render(m, 1, 0, { snap: true, bare: bg, turn: [0.95], shot: scene.cam.shot([0.03, y, 0], 0, 0.02, big ? 0.92 : 0.66, 20) }); scene.render(m, 1, 0.001, { snap: true, bare: bg, turn: [0.95], shot: scene.cam.shot([a.at(B.head)[0], y, 0], 0, 0.02, big ? 0.92 : 0.66, 20) });
+  const cv = document.createElement('canvas'); cv.width = cv.height = 192; const s = Math.min(scene.w, scene.h); cv.getContext('2d').drawImage(scene.canvas, (scene.w - s) / 2, (scene.h - s) / 2, s, s, 0, 0, 192, 192); scene.actors.forEach(q => q.free()); scene.actors = old; for (const q of ['eye', 'at', 'fov', 'roll', 'mode', 'fx', 'fd']) scene.cam[q] = cam[q]; return (faces[k] = cv);
 }
 
-// ---------------- arcade ----------------
-function startArcade() {
-  const p1 = G.sel.p1;
-  const others = ROSTER.map(r => r.id).filter(id => id !== p1 && id !== 'shuzen');
-  for (let i = others.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [others[i], others[j]] = [others[j], others[i]]; }
-  const boss = p1 === 'shuzen' ? 'sora' : 'shuzen';
-  const ladder = others.filter(id => id !== boss).slice(0, 4).concat([boss]);
-  G.arcade = { ladder, idx: 0, p1, base: G.sel.difficulty, retries: 0, stats: { dmg: 0, maxCombo: 0, supers: 0, perfects: 0, time: 0 } };
-  arcadeNext();
+// ---------- starting a fight ----------
+function begin(o) {
+  const c = G.cfg = { stage: 0, pals: [0, 0], rounds: 2, level: 'normal', two: false, training: false, boss: false, time: 99, ...o };
+  if (c.p1 === c.p2 && c.pals[0] === c.pals[1]) c.pals = [c.pals[0], c.pals[0] ? 0 : 1];
+  G.m = createMatch({ p1: c.p1, p2: c.p2, stage: c.stage, seed: (Math.random() * 1e9) | 0, roundsToWin: c.rounds, training: c.training, boss: c.boss, time: c.time, pals: c.pals, hp: c.hp, meter: c.meter });
+  scene.setStage(c.stage); scene.setFighters([[c.p1, c.pals[0]], [c.p2, c.pals[1]]]); scene.actors.forEach(a => { a.x1 = a.y1 = undefined; a.ghosts = []; }); G.ai = [c.level1 ? createAI(c.level1) : null, c.two ? null : createAI(c.level)]; input.two = c.two; G.acc = 0; G.done = false; G.paused = false; G.view = {}; G.adv = null; G.track = [];
 }
-function arcadeLevel(i) {
-  const lv = ['easy', 'normal', 'hard'];
-  const b = lv.indexOf(G.arcade.base);
-  if (i === 4) return b >= 2 ? 'boss' : lv[Math.min(2, b + 1)];
-  return lv[Math.min(2, b + (i >= 3 ? 1 : 0))];
+function fight(o) { begin(o); hud.setup(G.m, [drawFace(o.p1, G.cfg.pals[0]), drawFace(o.p2, G.cfg.pals[1])], G.cfg.boss ? [null, 'ASHGAR, UNBOUND'] : null); audio.startMusic(STAGES[G.cfg.stage].music); audio.setHeat(0); show('fight'); if (G.cfg.training || G.coach) { G.m.phase = 'fight'; } }
+function attract() { const a = ROSTER[Math.floor(Math.random() * 10)], b = ROSTER.filter(r => r !== a)[Math.floor(Math.random() * 9)]; begin({ p1: a.id, p2: b.id, stage: Math.random() < 0.5 ? a.home : b.home, level1: 'hard', level: 'hard', rounds: 1, pals: [Math.random() < 0.3 ? 1 : 0, Math.random() < 0.3 ? 1 : 0] }); G.mode = 'attract'; G.m.phase = 'fight'; G.view = {}; }
+function toTitle() { G.run = null; G.coach = null; $$('.modal.active').forEach(m => m.classList.remove('active')); input.two = false; attract(); show('title'); audio.startMusic('title'); audio.setHeat(0); }
+
+// ---------- character select ----------
+const MODES = { story: ['Story', 1], versus: ['Versus', 2], two: ['Two players', 2], survival: ['Survival', 1], time: ['Time attack', 1], trials: ['Trials', 1], training: ['Training', 2] };
+function openSelect(mode) { G.mode = mode; G.coach = null; const last = now(store.get('lastP1', 'juno')) || 'juno'; G.sel = { step: 0, ids: [last, now(store.get('lastP2', 'orrel')) || 'orrel'], pals: [0, 0], stage: -1, level: store.get('difficulty', 'normal') }; buildGrid(); pickView(); show('select'); audio.startMusic('title'); }
+function buildGrid() { const g = $('#grid'); g.innerHTML = ''; for (const d of ROSTER) { const b = document.createElement('button'); b.className = 'fc'; b.dataset.id = d.id; b.style.setProperty('--c', PALETTES[d.id][0].a); b.setAttribute('aria-label', `${d.name}, ${d.title}`); const c = document.createElement('canvas'); c.width = c.height = 192; if (faces[d.id + 0]) c.getContext('2d').drawImage(faces[d.id + 0], 0, 0); b.append(c); const n = document.createElement('span'); n.textContent = d.name[0] + d.name.slice(1).toLowerCase(); b.append(n); if (save.clears[d.id]) { const s = document.createElement('i'); s.className = 'st'; s.title = 'Story cleared'; b.append(s); } b.addEventListener('click', () => { const s = G.sel; if (s.ids[s.step] === d.id) confirmPick(); else { audio.play('ui'); s.ids[s.step] = d.id; s.pals[s.step] = 0; pickView(); } }); g.append(b); } }
+const nice = n => n === 'GANTRY' ? n : n[0] + n.slice(1).toLowerCase();
+function pickView() {
+  const s = G.sel, id = s.ids[s.step], d = getFighter(id), pal = s.pals[s.step]; const two = MODES[G.mode][1] === 2;
+  $('#selTitle').textContent = !two ? `${MODES[G.mode][0]}: choose your fighter` : s.step === 0 ? (G.mode === 'two' ? 'Player 1, choose' : 'Choose your fighter') : G.mode === 'two' ? 'Player 2, choose' : 'Choose your opponent';
+  $('#iStyle').textContent = d.style; $('#iName').textContent = nice(d.name); $('#iTitle').textContent = d.title; $('#iBlurb').textContent = d.blurb;
+  const st = d.stats, mv = createMatch({ p1: id }).p[0].moves, reach = mv.H.box.x + mv.H.box.w; $('#iBars').innerHTML = [['Health', (st.hp - 820) / 2.9], ['Speed', (st.speed - 0.78) * 240], ['Power', (mv.H.dmg - 55) * 1.6], ['Reach', (reach - 80) / 1.1]].map(([n, v]) => `<div>${n}<i style="--v:${Math.round(Math.max(12, Math.min(100, v)))}"></i></div>`).join('');
+  $('#iPals').innerHTML = PALETTES[id].map((p, i) => `<button data-pal="${i}" class="${i === pal ? 'on' : ''} ${unlocked(id, i) ? '' : 'lock'}" aria-label="${PAL_NAMES[i]}${unlocked(id, i) ? '' : ', locked'}" style="background:linear-gradient(100deg,${p.a} 0 45%,${p.b} 45% 70%,${p.c} 70%)"></button>`).join('');
+  $$('#grid .fc').forEach(c => { c.classList.toggle('on', c.dataset.id === id); c.classList.toggle('p1', s.step === 1 && c.dataset.id === s.ids[0]); });
+  const o = []; if (['story', 'versus', 'survival', 'time'].includes(G.mode)) o.push(`<button class="chip" data-act="level"><small>Difficulty</small>${LV[s.level]}</button>`); if (two) o.push(`<button class="chip" data-act="stage"><small>Arena</small>${s.stage < 0 ? 'Home arena' : STAGES[s.stage].name}</button>`); if (G.mode === 'trials') o.push(`<span class="chip"><small>Trials landed</small>${trialsDone(id)} of ${TRIALS[id].length}</span>`); $('#selOpts').innerHTML = o.join('');
+  $('#confirmBtn b').textContent = two && s.step === 0 ? 'Next' : 'Fight';
+  const m = createMatch({ p1: id, p2: id }); m.phase = 'select'; m.events.length = 0; m.p[0].x = 800; G.m = m; G.ai = [null, null]; scene.setStage(s.stage >= 0 ? s.stage : d.home); scene.setFighters([[id, pal]]); scene.actors[0].x1 = undefined; G.spin = 0.95; G.view = { select: true };
 }
-function arcadeNext() {
-  const a = G.arcade;
-  const boss = a.idx === a.ladder.length - 1;
-  goVs({ p1: a.p1, p2: a.ladder[a.idx], stage: boss ? 1 : a.idx % STAGES.length, level: arcadeLevel(a.idx), boss });
+function confirmPick() {
+  const s = G.sel; if (G.locking) return; if (!unlocked(s.ids[s.step], s.pals[s.step])) { toast(LOCK[s.pals[s.step]](s.ids[s.step])); return; }
+  audio.play('select'); audio.speak(getFighter(s.ids[s.step]), 'win'); const f = G.m.p[0]; f.state = 'victory'; f.anim = 0; G.locking = true;
+  setTimeout(() => { G.locking = false; if (G.screen !== 'select') return; if (MODES[G.mode][1] === 2 && s.step === 0) { s.step = 1; pickView(); return; } store.set('lastP1', s.ids[0]); if (s.step) store.set('lastP2', s.ids[1]); store.set('difficulty', s.level); launch(); }, 620);
+}
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const home = s => (s.stage >= 0 ? s.stage : getFighter(s.ids[1]).home);
+function launch() {
+  const s = G.sel, me = s.ids[0], pal = s.pals[0]; const foes = shuffle(ROSTER.filter(r => r.id !== me && r.id !== BOSS).map(r => r.id));
+  if (G.mode === 'versus' || G.mode === 'two') fight({ p1: me, p2: s.ids[1], pals: s.pals.slice(), stage: home(s), level: s.level, two: G.mode === 'two' });
+  else if (G.mode === 'training') { fight({ p1: me, p2: s.ids[1], pals: s.pals.slice(), stage: home(s), training: true, level: 'normal' }); }
+  else if (G.mode === 'story') { const lv = { easy: ['easy', 'easy', 'easy', 'easy', 'normal', 'normal'], normal: ['easy', 'normal', 'normal', 'normal', 'hard', 'hard'], hard: ['normal', 'hard', 'hard', 'hard', 'hard', 'boss'] }[s.level]; G.run = { me, pal, foes: [...foes.slice(0, 5), BOSS], lv, i: 0, frames: 0, retries: 0 }; storyFight(); }
+  else if (G.mode === 'survival') { G.run = { me, pal, foes, n: 0, hp: null, meter: 0, level: s.level }; survivalFight(); }
+  else if (G.mode === 'time') { G.run = { me, pal, foes, i: 0, frames: 0, level: s.level }; timeFight(); }
+  else if (G.mode === 'trials') startTrials(me, pal);
 }
 
-// ---------------- VS screen ----------------
-let vsTimer = null, vsData = null;
-function goVs(opts) {
-  vsData = opts;
-  show('vs');
-  drawVs();
-  audio.play('gong');
-  clearTimeout(vsTimer);
-  vsTimer = setTimeout(() => { if (G.screen === 'vs') startFight(opts); }, 1900);
-}
-function drawVs() {
-  const c = $('#vsCanvas'); const w = innerWidth, h = innerHeight;
-  const dpr = Math.min(2, devicePixelRatio || 1);
-  c.width = w * dpr; c.height = h * dpr;
-  const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const a = getFighter(vsData.p1), b = getFighter(vsData.p2);
-  const g1 = ctx.createLinearGradient(0, 0, w, h); g1.addColorStop(0, a.look.aura); g1.addColorStop(0.5, '#0b0810'); g1.addColorStop(1, b.look.aura);
-  ctx.fillStyle = g1; ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.moveTo(w * 0.55, 0); ctx.lineTo(w * 0.45, h); ctx.lineTo(w * 0.47, h); ctx.lineTo(w * 0.57, 0); ctx.fill();
-  const sz = Math.min(h * 0.5, w * 0.3);
-  drawPortrait(ctx, a, w * 0.25, h * 0.45, sz, 1, 0);
-  drawPortrait(ctx, b, w * 0.75, h * 0.45, sz, -1, 0);
-  const fs = Math.min(w / 14, 56);
-  txt(ctx, a.name, w * 0.25, h * 0.82, fs * 0.8, '#fff'); txt(ctx, a.title, w * 0.25, h * 0.82 + fs * 0.7, fs * 0.3, '#ffd23a');
-  txt(ctx, b.name, w * 0.75, h * 0.82, fs * 0.8, '#fff'); txt(ctx, b.title, w * 0.75, h * 0.82 + fs * 0.7, fs * 0.3, '#ffd23a');
-  txt(ctx, 'VS', w / 2, h * 0.45, fs * 1.6, '#ff5a2a');
-  const sub = G.mode === 'arcade' ? `STAGE ${G.arcade.idx + 1} / ${G.arcade.ladder.length}${G.arcade.idx === 4 ? ' · BOSS' : ''} · ${STAGES[vsData.stage].name}` : `${STAGES[vsData.stage].name} · ${vsData.level.toUpperCase()}`;
-  txt(ctx, sub, w / 2, Math.max(28, h * 0.1), Math.max(13, fs * 0.32), '#fff');
-}
-function txt(ctx, t, x, y, size, col) {
-  ctx.font = `italic 900 ${Math.round(size)}px "Arial Black", Impact, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.lineWidth = Math.max(3, size * 0.16); ctx.strokeStyle = '#0b0810'; ctx.lineJoin = 'round'; ctx.strokeText(t, x, y); ctx.fillStyle = col; ctx.fillText(t, x, y);
-}
-$('#vs').addEventListener('pointerdown', () => { if (G.screen === 'vs') { clearTimeout(vsTimer); startFight(vsData); } });
+// ---------- modes ----------
+function storyFight() { const r = G.run, foe = r.foes[r.i], d = getFighter(foe), a = getFighter(r.me); const boss = foe === BOSS; begin({ p1: r.me, p2: foe, pals: [r.pal, foe === r.me ? (r.pal ? 0 : 1) : 0], stage: d.home, level: r.lv[r.i], boss }); talk([[1, d.before[r.i % 3]], [0, a.before[(r.i + 1) % 3]]], () => fight(G.cfg)); }
+function talk(lines, then) { const f = G.m; f.phase = 'talk'; f.events.length = 0; hud.show(false); let k = 0; const line = () => { const [i, t] = lines[k]; const d = f.p[i].def; $('#dWho').textContent = nice(d.name); $('#dLine').textContent = t; $('#dialogue').classList.toggle('right', i === 1); G.view = { talk: i }; audio.speak(d, i ? 'heavy' : 'attack'); }; G.next = () => { audio.play('ui'); if (++k < lines.length) line(); else { G.next = null; then(); } }; show('dialogue'); audio.startMusic(STAGES[G.cfg.stage].music); line(); }
+function survivalFight() { const r = G.run, foe = r.foes[r.n % r.foes.length]; fight({ p1: r.me, p2: foe, pals: [r.pal, r.n >= r.foes.length ? 1 : 0], stage: getFighter(foe).home, rounds: 1, level: r.n < 2 ? 'easy' : r.n < 6 && r.level !== 'hard' ? 'normal' : r.n < 11 ? 'hard' : 'boss', hp: [r.hp, null], meter: [r.meter, 0] }); hud.sub(`Foe ${r.n + 1}`); }
+function timeFight() { const r = G.run, foe = r.foes[r.i]; fight({ p1: r.me, p2: foe, pals: [r.pal, 0], stage: getFighter(foe).home, rounds: 1, level: r.level }); if (r.i) G.m.phaseTimer = 50; }
 
-// ---------------- fight ----------------
-function startFight({ p1, p2, stage = 0, level = 'normal', training = false, tutorial = false, boss = false }) {
-  audio.unlockAudio();
-  G.match = createMatch({ p1, p2, stage, seed: (Math.random() * 1e9) | 0, training: training || tutorial, boss });
-  G.match.p2Level = level;
-  G.ai = training || tutorial ? null : createAI(level);
-  G.last = { p1, p2, stage, level, training, tutorial, boss };
-  G.roundEndAt = 0; adapt.skip = 8; adapt.win.length = 0; adapt.n = 0;
-  G.paused = false; G.resultTimer = 0;
-  R.particles.length = 0; R.texts.length = 0; R.cam.x = 800; R.cutin = null;
-  $('#trainBox').hidden = !training;
-  $('#tutBox').hidden = !tutorial;
-  if (training || tutorial) G.match.phase = 'fight';
-  show('fight');
-  layout();
-  audio.startMusic();
-  G.acc = 0;
-}
+const KEYN = isTouch ? { light: 'L', heavy: 'H', special: 'S', super: '★', block: 'B', up: '▲', down: 'Down', fwd: 'Forward' } : { light: 'J', heavy: 'K', special: 'L', super: 'I', block: 'O', up: 'W', down: 'S', fwd: 'Forward' };
+const STEPN = { L1: 'light', L2: 'light', L3: 'light', CL: 'down+light', H: 'heavy', LH: 'down+heavy', JL: 'light', JH: 'heavy', S: 'special', S2: 'down+special', S3: 'fwd+special', JS: 'special', J: 'up', X: 'super' };
+const keyOf = s => STEPN[s].split('+').map(k => KEYN[k]).join(' + ');
+function startTrials(id, pal) { const list = TRIALS[id].map(t => t.split(' ')); const done = new Set(save.trials[id] || []); let i = Math.max(0, list.findIndex((_, k) => !done.has(k))); const load = () => { const q = list[i]; G.track = []; const f = G.m.p[0]; f.meter = q.includes('X') ? 100 : 0; G.m.p[0].x = 720; G.m.p[1].x = 800; };
+  G.coach = { kind: 'trial', tick() { const q = list[i], need = q.filter(x => x !== 'J'); const f = G.m.p[0]; if (q.includes('X') && f.meter < 100 && f.state === 'idle' && G.m.p[1].combo === 0) f.meter = 100; const hit = G.track; let k = 0; while (k < need.length && hit[k] === need[k]) k++; let c = 0; const seq = q.map(x => { const o = x === 'J' ? c < k || (c === k && f.y > 0 && k > 0) : c < k; if (x !== 'J') c++; return `<i class="${o ? 'ok' : ''}">${keyOf(x)}</i>`; }).join(''); hud.coach(`Trial ${i + 1} of ${list.length}${done.has(i) ? ' (landed)' : ''}<div class="seq">${seq}</div>`, k === need.length); if (k === need.length && !this.wait) { this.wait = 70; audio.play('unlock'); hud.call(0, 'Landed!'); if (!done.has(i)) { done.add(i); save.trials[id] = [...done]; keep(); if (done.size === list.length) toast(`${nice(getFighter(id).name)}'s Eclipse colours unlocked`); } } if (this.wait && --this.wait === 0) { i = (i + 1) % list.length; load(); } }, skip(d) { i = (i + d + list.length) % list.length; load(); } };
+  fight({ p1: id, p2: id === 'orrel' ? 'juno' : 'orrel', pals: [pal, 0], stage: getFighter(id).home, training: true }); G.dummyNow = 'stand'; load(); }
 
-function dummyInput(m) {
-  const d = m.p[1], me = m.p[0];
-  const inp = emptyInput();
-  const mode = G.tutorial ? G.tutorial.dummy : G.training.dummy;
-  const away = me.x > d.x ? 'left' : 'right';
-  const toward = away === 'left' ? 'right' : 'left';
-  if (mode === 'block') { inp.block = true; }
-  else if (mode === 'jump') { inp.up = m.frame % 70 < 2; }
-  else if (mode === 'attack') {
-    const ph = m.frame % 80;
-    if (Math.abs(me.x - d.x) > 140) inp[toward] = ph < 40;
-    if (ph === 60 || ph === 61) inp.heavy = true;
-  } else if (mode === 'cpu') {
-    if (!G.trainAI) G.trainAI = createAI('normal');
-    return aiInput(m, 1, G.trainAI);
-  }
-  return inp;
-}
-
-function tick() {
-  const m = G.match;
-  let p1 = readInput(input);
-  if (G.tutorial) tutorialInputHook(p1);
-  const p2 = G.ai ? aiInput(m, 1, G.ai) : dummyInput(m);
-  step(m, { p1, p2 });
-  if (m.training) { m.p[0].meter = G.tutorial && G.tutorial.step < 7 ? Math.min(m.p[0].meter, 99) : m.p[0].meter; if (!G.tutorial) m.p[0].meter = 100; }
-  for (const e of m.events) {
-    fxEvent(R, e, m);
-    audio.onEvent(e);
-    if (e.type === 'round') setTimeout(() => G.match === m && audio.announce(m.round >= 3 && m.wins[0] === m.wins[1] ? 'Final round' : 'Round ' + m.round), 60);
-    if (e.type === 'fight') audio.announce('Fight!');
-    if (e.type === 'ko') setTimeout(() => audio.announce('K.O.'), 250);
-    if (e.type === 'roundEnd' && e.result === 'time') audio.announce('Time');
-    if (e.type === 'roundEnd') G.roundEndAt = performance.now();
-    if (G.tutorial) tutorialEvent(e);
-  }
-  m.events.length = 0;
-  setSuperReady(input, m.p[0].meter >= 100);
-  if (m.training && !G.tutorial) updateInputDisplay(p1);
-  if (m.phase === 'matchEnd') {
-    G.resultTimer++;
-    if (G.resultTimer === 10) showResults();
-  }
-}
-
-function updateInputDisplay(p) {
-  const d = (p.up ? '↑' : '') + (p.down ? '↓' : '') + (p.left ? '←' : '') + (p.right ? '→' : '') || '·';
-  const b = ['light', 'heavy', 'special', 'super', 'block'].filter(k => p[k]).map(k => k[0].toUpperCase()).join('');
-  const f = G.match.p[0];
-  const mv = f.move ? ` · ${f.move.name} (${f.move.startup}/${f.move.active}/${f.move.recovery})` : '';
-  $('#inputDisp').textContent = `${d} ${b}${mv}`;
-}
-
-// ---------------- results ----------------
-function showResults() {
-  const m = G.match;
-  const won = m.winner === 0, draw = m.winner < 0;
-  const p = m.p[0];
-  const st = store.get('stats', { wins: 0, losses: 0, clears: {}, bestCombo: 0 });
-  if (won) st.wins++; else if (!draw) st.losses++;
-  st.bestCombo = Math.max(st.bestCombo || 0, p.stats.maxCombo);
-  store.set('stats', st);
-  audio.announce(draw ? 'Draw' : won ? 'You win' : 'You lose');
-  $('#resTitle').textContent = draw ? 'DRAW' : won ? 'YOU WIN' : 'YOU LOSE';
-  $('#resTitle').style.color = draw ? '#fff' : won ? '#ffd23a' : '#ff6a6a';
-  const c = $('#resPortrait'); const r = c.getBoundingClientRect();
-  const dpr = Math.min(2, devicePixelRatio || 1);
-  const winnerDef = (draw ? p : m.p[m.winner]).def;
-  requestAnimationFrame(() => {
-    const rr = c.getBoundingClientRect(); c.width = rr.width * dpr; c.height = rr.height * dpr;
-    const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const g = ctx.createLinearGradient(0, 0, 0, rr.height); g.addColorStop(0, winnerDef.look.aura); g.addColorStop(1, '#0d0a14');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, rr.width, rr.height);
-    drawPortrait(ctx, winnerDef, rr.width / 2, rr.height * 0.42, Math.min(rr.height * 0.55, rr.width * 0.55), 1, 0);
-  });
-  $('#resStats').innerHTML = [
-    ['Rounds', `${m.wins[0]} – ${m.wins[1]}`], ['Damage dealt', p.stats.dmg], ['Max combo', p.stats.maxCombo + ' hits'],
-    ['Supers / specials', `${p.stats.supers} / ${p.stats.specials}`], ['Throws', p.stats.throws], ['Hits blocked', p.stats.blocks],
-  ].map(([a, b]) => `<span>${a}</span><b>${b}</b>`).join('');
-  const btns = [];
-  const lad = $('#resLadder');
-  lad.innerHTML = '';
-  if (G.mode === 'arcade' && G.arcade) {
-    const a = G.arcade;
-    a.stats.dmg += p.stats.dmg; a.stats.maxCombo = Math.max(a.stats.maxCombo, p.stats.maxCombo); a.stats.supers += p.stats.supers;
-    if (won) a.idx++;
-    lad.innerHTML = a.ladder.map((id, i) => `<span class="${i < a.idx ? 'done' : i === a.idx ? 'cur' : ''}">${i === 4 ? '★ ' : ''}${getFighter(id).name}</span>`).join('');
-    if (won && a.idx >= a.ladder.length) {
-      st.clears = st.clears || {}; st.clears[a.p1] = true; store.set('stats', st);
-      $('#resTitle').textContent = 'CHAMPION!';
-      $('#resStats').innerHTML += `<span>Arcade</span><b>Cleared on ${a.base}${a.retries ? ` (${a.retries} ${a.retries === 1 ? 'retry' : 'retries'})` : ''}</b>`;
-      btns.push(['primary', 'Menu', 'quit'], ['', 'Play again', 'arcadeAgain']);
-    } else if (won) btns.push(['primary', 'Next fight →', 'arcadeNext'], ['ghost', 'Quit', 'quit']);
-    else btns.push(['primary', 'Retry', 'arcadeRetry'], ['ghost', 'Quit', 'quit']);
-  } else {
-    btns.push(['primary', 'Rematch', 'rematch'], ['', 'Characters', 'chars'], ['ghost', 'Menu', 'quit']);
-  }
-  $('#resBtns').innerHTML = btns.map(([c, t, a]) => `<button class="btn ${c}" data-act="${a}">${t}</button>`).join('');
-  setControlsVisible(input, false);
-  if (G.mode === 'arcade' && G.arcade && won && G.arcade.idx >= G.arcade.ladder.length) showEnding(p.def);
-  else openModal('results');
-}
-
-// Arcade ending splash: a short epilogue for the fighter who cleared the ladder, then the results
-function showEnding(def) {
-  $('#endTitle').textContent = `${def.name} · Ending`;
-  $('#endTx').textContent = def.ending || '';
-  openModal('ending');
-  requestAnimationFrame(() => {
-    const c = $('#endArt'); const rr = c.getBoundingClientRect();
-    const dpr = Math.min(2, devicePixelRatio || 1);
-    c.width = rr.width * dpr; c.height = rr.height * dpr;
-    const ctx = c.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const g = ctx.createLinearGradient(0, 0, rr.width, rr.height);
-    g.addColorStop(0, def.look.aura); g.addColorStop(0.6, '#1a1024'); g.addColorStop(1, '#07060c');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, rr.width, rr.height);
-    ctx.fillStyle = 'rgba(255,240,200,0.85)';
-    ctx.beginPath(); ctx.arc(rr.width * 0.72, rr.height * 0.34, Math.min(rr.width, rr.height) * 0.2, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    for (let i = 0; i < 9; i++) ctx.fillRect(i * rr.width / 9, rr.height * (0.62 + (i % 3) * 0.05), rr.width / 9 - 4, rr.height);
-    drawPortrait(ctx, def, rr.width * 0.34, rr.height * 0.48, Math.min(rr.height * 0.6, rr.width * 0.45), 1, 0);
-  });
-}
-
-// ---------------- tutorial ----------------
-const TUT = [
-  { txt: '<b>Move:</b> drag the stick on the left (or A / D) to walk toward the dummy.', dummy: 'stand', check: e => false, walk: true },
-  { txt: '<b>Jump:</b> push the stick up or tap <b>▲</b> (W / ↑ on keyboard).', dummy: 'stand', ev: 'jump' },
-  { txt: '<b>Combo:</b> get close and tap <b>L</b> three times quickly (J key).', dummy: 'stand', ev: 'combo3' },
-  { txt: '<b>Heavy:</b> tap <b>H</b> (K) for a heavy strike. Hold ↓ + H to launch!', dummy: 'stand', ev: 'heavy' },
-  { txt: '<b>Special:</b> tap <b>S</b> (L key) for your signature technique.', dummy: 'stand', ev: 'special' },
-  { txt: '<b>Block:</b> the dummy will attack. Hold <b>B</b> (O / Shift) or hold away from it.', dummy: 'attack', ev: 'block' },
-  { txt: '<b>Throw:</b> the dummy now blocks. Walk in close, hold toward + tap <b>H</b>. Throws beat blocking!', dummy: 'block', ev: 'throw' },
-  { txt: '<b>Super:</b> your meter is full. Tap <b>★</b> (I key) to unleash your super!', dummy: 'stand', ev: 'super', meter: true },
-  { txt: '<b>You are ready!</b> Meter builds as you hit and get hit. Pause anytime for the move list.', dummy: 'stand', end: true },
-];
+// tutorial: each step watches the match until the player has done it
 function startTutorial() {
-  openModal('firstRun', false);
-  G.mode = 'tutorial';
-  G.tutorial = { step: 0, dummy: 'stand', walked: 0, doneT: 0 };
-  startFight({ p1: G.sel.p1 || 'kaito', p2: 'kaito', stage: 0, tutorial: true });
-  setTut(0);
+  G.mode = 'tutorial'; let i = 0, n = 0, wait = 0, start = 0; const ev = (t, side) => G.evs.some(e => e.type === t && (side === undefined || e.side === side)); const me = () => G.m.p[0]; const K = KEYN; const move = isTouch ? 'the stick' : 'A and D, or the arrow keys';
+  const S = [
+    [`Move with ${move}.`, 'Walk back and forth.', 'stand', () => { if (me().state === 'walk') n++; return n > 40; }],
+    [`Jump with ${isTouch ? '▲, or push the stick up' : 'W'}.`, 'Attacks in the air must be blocked standing.', 'stand', () => ev('jump', 0)],
+    [`${K.light}, ${K.light}, ${K.light} is a quick chain.`, 'Get close and land all three.', 'stand', () => ['L1', 'L2', 'L3'].every(x => G.track.includes(x))],
+    [`${K.heavy} hits hard. ${K.down} + ${K.heavy} launches.`, `After a launch, jump with ${K.up} and keep hitting.`, 'stand', () => G.track.includes('LH')],
+    [`${K.special} is a special move.`, 'Try it alone, with Forward, with Down, and in the air. Each is different.', 'stand', () => { if (ev('special', 0)) n++; return n >= 2; }],
+    [`Hold ${K.block} to block.`, 'The guard bar under your health breaks if you only block. Block three hits.', 'attack', () => { if (ev('block', 0)) n++; return n >= 3; }],
+    [`Tap ${K.block} just before a hit lands.`, 'A perfect guard stuns the attacker. Hit back!', 'attack', () => ev('perfect', 0)],
+    [`Forward + ${K.heavy} up close throws.`, 'Throws beat blocking. Press heavy to break one.', 'block', () => ev('throw', 0)],
+    [`${K.super} with part of a meter is an EX move.`, 'It costs a third of your meter and hits much harder.', 'stand', () => ev('ex', 0), () => { me().meter = 60; }],
+    [`${K.super} while being hit is a Burst.`, 'It throws the attacker off. Once per round, for half a meter.', 'combo', () => ev('burst', 0), () => { me().meter = 70; me().burstUsed = false; }],
+    [`Full meter? ${K.super} is your super.`, 'Finish the lesson in style.', 'stand', () => ev('super', 0), () => { me().meter = 100; }],
+  ];
+  const enter = () => { n = 0; G.track = []; start = G.ticks; G.dummyNow = S[i][2]; S[i][4]?.(); };
+  G.coach = { kind: 'lesson', tick() { const s = S[i]; hud.coach(`${s[0]}<small>${s[1]}</small>`, wait > 0); if (s[4] && G.ticks % 60 === 0 && me().state === 'idle' && me().meter < 35) s[4](); if (wait) { if (--wait === 0) { if (++i >= S.length) { store.set('tutorialDone', true); finishLesson(); return; } enter(); } return; } if (G.ticks - start > 20 && s[3]()) { wait = i === S.length - 1 ? 170 : 55; audio.play('unlock'); hud.call(0, 'Nice!'); } }, skip(d) { i = Math.max(0, Math.min(S.length - 1, i + d)); wait = 0; enter(); } };
+  fight({ p1: 'juno', p2: 'bram', stage: 0, training: true }); enter();
 }
-function setTut(i) {
-  const t = G.tutorial; t.step = i; t.doneT = 0;
-  const s = TUT[i];
-  t.dummy = s.dummy;
-  $('#tutPg').textContent = `Tutorial · ${Math.min(i + 1, TUT.length)} / ${TUT.length}`;
-  $('#tutTx').innerHTML = s.txt;
-  $('#tutSkip').textContent = s.end ? 'Finish' : 'Skip';
-  if (s.meter) G.match.p[0].meter = 100;
-  if (s.end) { store.set('tutorialDone', true); audio.play('select'); }
-}
-function tutAdvance() {
-  const t = G.tutorial;
-  if (t.doneT) return;
-  t.doneT = 1;
-  audio.play('select');
-  $('#tutTx').innerHTML = TUT[t.step].txt.replace(/^<b>[^<]*<\/b>/, '<b class="done">✓ Nice!</b>');
-  setTimeout(() => { if (G.tutorial === t && t.step < TUT.length - 1) setTut(t.step + 1); }, 900);
-}
-function tutorialInputHook(p1) {
-  const t = G.tutorial; const s = TUT[t.step];
-  if (s.walk && (p1.left || p1.right)) { t.walked++; if (t.walked > 25) tutAdvance(); }
-}
-function tutorialEvent(e) {
-  const t = G.tutorial; const s = TUT[t.step];
-  if (!s || !s.ev) return;
-  const mine = e.side === 0;
-  if (s.ev === 'jump' && e.type === 'jump' && mine) tutAdvance();
-  if (s.ev === 'combo3' && e.type === 'combo' && mine && e.count >= 3) tutAdvance();
-  if (s.ev === 'heavy' && e.type === 'hit' && e.side === 1 && ['H', 'LH'].includes(G.match.p[0].move?.id)) tutAdvance();
-  if (s.ev === 'special' && e.type === 'special' && mine) tutAdvance();
-  if (s.ev === 'block' && e.type === 'block' && e.side === 0) tutAdvance();
-  if (s.ev === 'throw' && e.type === 'throw' && mine) tutAdvance();
-  if (s.ev === 'super' && e.type === 'super' && mine) tutAdvance();
-}
-$('#tutSkip').addEventListener('click', () => {
-  store.set('tutorialDone', true);
-  G.tutorial = null; G.mode = null;
-  setControlsVisible(input, false);
-  show('title'); audio.play('uiBack');
-});
+function finishLesson() { G.coach = null; results({ kick: 'Lesson complete', title: 'Ready', quote: 'That is everything. The rest is practice.', stats: [], acts: [['Start Story', () => openSelect('story')], ['Trials', () => openSelect('trials')], ['Title', toTitle]] }); }
 
-// ---------------- pause ----------------
-function pause(on) {
-  if (G.screen !== 'fight' || (G.match && G.match.phase === 'matchEnd' && on)) return;
-  G.paused = on;
-  openModal('pause', on);
-  setControlsVisible(input, !on && (isTouch || input.usingTouch));
-  if (on) audio.play('uiBack');
-}
-$('#pauseBtn').addEventListener('pointerdown', e => { e.preventDefault(); pause(true); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (G.screen === 'fight' && !G.paused && G.match?.phase !== 'matchEnd') pause(true); input.keys.clear(); } });
-window.addEventListener('blur', () => { if (G.screen === 'fight' && !G.paused && G.match?.phase !== 'matchEnd' && !G.tutorial) pause(true); });
-$('#dummyBtn').addEventListener('click', () => {
-  const modes = ['stand', 'block', 'jump', 'attack', 'cpu'];
-  G.training.dummy = modes[(modes.indexOf(G.training.dummy) + 1) % modes.length];
-  $('#dummyBtn').textContent = 'Dummy: ' + G.training.dummy[0].toUpperCase() + G.training.dummy.slice(1);
-});
-
-function showMoves() {
-  // the move list replaces the pause panel rather than stacking on top of it
-  if ($('#pause').classList.contains('active')) { G.movesFromPause = true; openModal('pause', false); }
-  const id = G.screen === 'select' ? (G.sel.picking === 1 ? G.sel.p1 : G.sel.p2) : (G.match ? G.match.p[0].id : 'kaito');
-  const def = getFighter(id);
-  $('#mvTitle').textContent = def.name + ' · Moves';
-  $('#mvList').innerHTML = moveList(id).map(([n, k]) => `<b>${n}</b><span>${k}</span>`).join('');
-  openModal('movesModal');
+function dummy(kind, m) {
+  const i = emptyInput(), f = m.p[1], o = m.p[0], away = f.x > o.x ? 'right' : 'left', to = away === 'right' ? 'left' : 'right', d = Math.abs(f.x - o.x);
+  if (kind === 'crouch') i.down = true; else if (kind === 'jump') i.up = f.y <= 0; else if (kind === 'block') i[o.state === 'attack' || m.projectiles.length ? 'block' : 'none'] = true; else if (kind === 'low') { i.down = true; i.block = true; }
+  else if (kind === 'attack') { if (d > 120) i[to] = true; else if (G.ticks % 75 === 0) i.light = true; } else if (kind === 'combo') { if (d > 95) i[to] = true; else if (G.ticks % 90 < 40) i.light = G.ticks % 5 === 0; }
+  return i;
 }
 
-// ---------------- actions ----------------
-const ACTIONS = {
-  arcade: () => maybeTutorial(() => openSelect('arcade')),
-  versus: () => maybeTutorial(() => openSelect('versus')),
-  training: () => openSelect('training'),
-  tutorial: () => startTutorial(),
-  howto: () => openModal('howto'),
-  closeHowto: () => openModal('howto', false),
-  back: () => { if (G.screen === 'select' && G.sel.picking === 2) { G.sel.picking = 1; refreshSelect(); } else show('title'); audio.play('uiBack'); },
-  confirm: () => confirmSelect(),
-  randomOpp: () => { const o = ROSTER.filter(r => r.id !== G.sel.p1); G.sel.p2 = o[Math.floor(Math.random() * o.length)].id; refreshSelect(); confirmSelect(); },
-  moves: () => showMoves(),
-  closeMoves: () => { openModal('movesModal', false); if (G.movesFromPause) { G.movesFromPause = false; if (G.paused) openModal('pause'); } },
-  endingDone: () => { openModal('ending', false); openModal('results'); },
-  resume: () => pause(false),
-  restart: () => { openModal('pause', false); if (G.tutorial) startTutorial(); else startFight(G.last); },
-  quit: () => { G.movesFromPause = false; $$('.modal').forEach(m => m.classList.remove('active')); G.paused = false; G.tutorial = null; G.arcade = null; G.match = null; audio.stopMusic(); show('title'); },
-  mute2: () => { audio.setMuted(!audio.isMuted()); syncAudioBtns(); },
-  hitbox: () => { G.hitboxes = !G.hitboxes; $('#hitboxBtn').textContent = 'Hitboxes: ' + (G.hitboxes ? 'on' : 'off'); },
-  rematch: () => { openModal('results', false); startFight(G.last); },
-  chars: () => { openModal('results', false); G.match = null; openSelect(G.mode === 'arcade' ? 'arcade' : 'versus'); },
-  arcadeNext: () => { openModal('results', false); arcadeNext(); },
-  arcadeRetry: () => { openModal('results', false); G.arcade.retries++; arcadeNext(); },
-  arcadeAgain: () => { openModal('results', false); openSelect('arcade'); },
-  startTut: () => startTutorial(),
-  skipTut: () => { store.set('tutorialDone', true); openModal('firstRun', false); const f = G.pendingAfterTut; G.pendingAfterTut = null; f && f(); },
+// ---------- end of match ----------
+function matchOver() {
+  G.done = true; const m = G.m, w = m.winner, a = m.p[0], b = m.p[1]; if (G.mode === 'attract') { attract(); return; }
+  const st = a.stats; save.bestCombo = Math.max(save.bestCombo, st.maxCombo); const won = w === 0; const two = G.mode === 'two'; if (!two) { save[won ? 'wins' : 'losses']++; } keep(); audio.play(won || two ? 'win' : 'lose'); if (w >= 0) audio.speak(m.p[w].def, 'win');
+  const quote = w >= 0 ? m.p[w].def.win[Math.floor(Math.random() * 2)] : 'Neither of them is getting up.'; const base = [['Longest combo', st.maxCombo], ['Damage', Math.round(st.dmg)], ['Perfect guards', st.perfects], ['Punishes', st.punishes || 0]]; const menu = ['Title', toTitle], pick = ['Change fighter', () => openSelect(G.mode)]; const r = G.run;
+  const title = w < 0 ? 'Draw' : two ? `Player ${w + 1} wins` : won ? 'Victory' : 'Defeat';
+  if (G.mode === 'story') {
+    r.frames += m.frame; if (!won) { r.retries++; results({ kick: `Fight ${r.i + 1} of 6`, title: w < 0 ? 'Draw' : 'Defeat', quote, stats: base, acts: [['Try again', storyFight], pick, menu] }); return; }
+    if (++r.i < r.foes.length) { results({ kick: `Fight ${r.i} of 6 won`, title: 'Victory', quote, stats: base, acts: [['Next fight', storyFight], pick, menu] }); return; }
+    const fresh = !save.clears[r.me]; save.clears[r.me] = true; keep(); results({ kick: 'The last ember is yours', title: nice(a.def.name), quote: a.def.ending, stats: [['Time', mmss(r.frames)], ['Retries', r.retries], ['Story clears', `${Object.keys(save.clears).length} of 10`]], unlock: fresh ? `${nice(a.def.name)}'s Gilded colours unlocked` : '', acts: [['Play again', () => openSelect('story')], menu] }); audio.play('unlock'); return;
+  }
+  if (G.mode === 'survival') {
+    if (won) { r.n++; r.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.2); r.meter = a.meter; const best = r.n > save.survival; const five = save.survival < 5 && r.n >= 5; if (best) { save.survival = r.n; keep(); } if (five) toast('Eclipse colours unlocked for everyone'); hud.big(`${r.n} down`); setTimeout(() => { if (G.mode === 'survival' && G.screen === 'fight' && G.done) survivalFight(); }, 900); return; }
+    results({ kick: 'Survival', title: `${r.n} ${r.n === 1 ? 'win' : 'wins'}`, quote, stats: [['Best run', save.survival], ...base], acts: [['Try again', () => { G.run = { ...r, n: 0, hp: null, meter: 0, foes: shuffle(r.foes) }; survivalFight(); }], pick, menu] }); return;
+  }
+  if (G.mode === 'time') {
+    r.frames += m.frame; if (won) { if (++r.i < r.foes.length) { timeFight(); return; } const best = !save.time || r.frames < save.time; if (best) { save.time = r.frames; keep(); } results({ kick: best ? 'New best time' : 'Time attack', title: mmss(r.frames), quote, stats: [['Best', mmss(save.time)], ['Foes beaten', 8]], acts: [['Run it again', () => { G.run = { ...r, i: 0, frames: 0, foes: shuffle(r.foes) }; timeFight(); }], pick, menu] }); return; }
+    results({ kick: `Beaten by foe ${r.i + 1} of 8`, title: 'Defeat', quote, stats: base, acts: [['Start over', () => { G.run = { ...r, i: 0, frames: 0 }; timeFight(); }], pick, menu] }); return;
+  }
+  results({ kick: `${nice(a.def.name)} vs ${nice(b.def.name)}`, title, quote, stats: two ? [['Longest combo', `${st.maxCombo} / ${b.stats.maxCombo}`], ['Damage', `${Math.round(st.dmg)} / ${Math.round(b.stats.dmg)}`]] : base, acts: [['Rematch', () => fight(G.cfg)], pick, menu] });
+}
+function results(o) { $('#rKick').textContent = o.kick; $('#rTitle').textContent = o.title; $('#rQuote').textContent = o.quote; $('#rStats').innerHTML = o.stats.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join(''); $('#rUnlock').hidden = !o.unlock; $('#rUnlock').textContent = o.unlock || ''; const c = $('#rActs'); c.innerHTML = ''; o.acts.forEach(([t, f], i) => { const b = document.createElement('button'); b.className = 'btn slim' + (i ? '' : ' primary'); b.innerHTML = `<b>${t}</b>`; b.addEventListener('click', () => { audio.play('ui'); f(); }); c.append(b); }); show('results'); G.shownAt = performance.now(); }
+
+// ---------- pause, moves, settings ----------
+function pause(v = true) { if (G.screen !== 'fight' || (v && G.done)) return; G.paused = v; audio.suspendAudio(v); if (v) { const a = $('#pauseActs'); const L = [['Resume', () => pause(false), 1], ['Move list', () => openMoves(G.cfg.p1)]]; if (G.coach) L.push(['Next step', () => { G.coach.skip(1); pause(false); }], ['Previous step', () => { G.coach.skip(-1); pause(false); }]); else if (G.mode === 'training') L.push([`Dummy: ${DUM[G.dummy]}`, () => { const k = Object.keys(DUM); G.dummy = k[(k.indexOf(G.dummy) + 1) % k.length]; store.set('dummy', G.dummy); pause(true); }], [`Hitboxes: ${G.boxes ? 'on' : 'off'}`, () => { G.boxes = !G.boxes; pause(true); }], [`Meter: ${G.endless ? 'always full' : 'normal'}`, () => { G.endless = !G.endless; pause(true); }], ['Reset positions', () => { G.m.p[0].x = 630; G.m.p[1].x = 970; pause(false); }]); else L.push(['Restart', () => { pause(false); G.mode === 'survival' || G.mode === 'time' || G.mode === 'story' ? { survival: () => { G.run.n = 0; G.run.hp = null; G.run.meter = 0; survivalFight(); }, time: () => { G.run.i = 0; G.run.frames = 0; timeFight(); }, story: () => fight(G.cfg) }[G.mode]() : fight(G.cfg); }]); L.push(['Settings', openSettings], ['Quit to title', () => { pause(false); toTitle(); }]); a.innerHTML = ''; L.forEach(([t, f, p]) => { const b = document.createElement('button'); b.className = 'btn' + (p ? ' primary' : ''); b.innerHTML = `<b>${t}</b>`; b.addEventListener('click', f); a.append(b); }); } modal('pause', v); }
+const DUM = { stand: 'stands', crouch: 'crouches', jump: 'jumps', block: 'blocks', low: 'blocks low', attack: 'attacks', cpu: 'fights back' };
+function openMoves(id) { $('#mvName').textContent = nice(getFighter(id).name); $('#mvList').innerHTML = moveList(id).map(([a, b]) => (b ? `<div class="mv">${a}<span>${b}</span></div>` : `<div class="mv h">${a.replace(/—/g, '').trim()}</div>`)).join('') + (isTouch ? '' : `<div class="mv h">Keys</div><div class="mv">Move<span>WASD or arrows</span></div><div class="mv">L, H, S<span>J, K, L (or Z, X, C)</span></div><div class="mv">★, B<span>I, O (or V, Shift)</span></div>`); modal('moves'); }
+function openSettings() {
+  const L = $('#setList'); L.innerHTML = ''; const row = (t, s, c) => { const d = document.createElement('div'); d.className = 'set'; d.innerHTML = `<div>${t}${s ? `<small>${s}</small>` : ''}</div>`; d.append(c); L.append(d); }; const range = (v, f, a = 0, b = 1, st = 0.05, n = '') => { const i = document.createElement('input'); i.type = 'range'; i.min = a; i.max = b; i.step = st; i.value = v; i.setAttribute('aria-label', n); i.addEventListener('input', () => f(+i.value)); return i; }; const seg = (o, v, f) => { const d = document.createElement('div'); d.className = 'seg'; for (const [k, t] of o) { const b = document.createElement('button'); b.textContent = t; b.classList.toggle('on', k === v); b.addEventListener('click', () => { d.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); f(k); applyOpt(); audio.play('ui'); }); d.append(b); } return d; }; const yn = (k, on = 'On', off = 'Off') => seg([[true, on], [false, off]], opt[k], v => { opt[k] = v; });
+  row('Music', '', range(audio.volumes.music, v => audio.setVolume('music', v), 0, 1, 0.05, 'Music volume')); row('Effects', '', range(audio.volumes.sfx, v => { audio.setVolume('sfx', v); audio.play('block'); }, 0, 1, 0.05, 'Effects volume')); row('Voices', '', range(audio.volumes.voice, v => { audio.setVolume('voice', v); audio.speak(ROSTER[0], 'attack'); }, 0, 1, 0.05, 'Voice volume')); row('Announcer', 'Reads rounds aloud', seg([[true, 'On'], [false, 'Off']], audio.speechOn(), audio.setSpeech));
+  row('Graphics', 'Auto picks for this device and adjusts sharpness to stay smooth', seg([['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], opt.quality, v => { opt.quality = v; })); row('Camera shake', 'Also tilts and zooms', yn('shake')); row('Flashes', 'Bright flashes on big hits', yn('flash')); row('Damage numbers', '', yn('numbers'));
+  if (isTouch || input.usingTouch) { row('Button size', '', range(opt.size, v => { opt.size = v; applyOpt(); }, 0.75, 1.25, 0.05, 'Button size')); row('Button visibility', '', range(opt.opacity, v => { opt.opacity = v; applyOpt(); }, 0.3, 1, 0.05, 'Button visibility')); row('Stick side', '', seg([[false, 'Left'], [true, 'Right']], opt.lefty, v => { opt.lefty = v; })); row('Vibration', '', yn('vibrate')); }
+  modal('settings');
+}
+
+const ACT = {
+  story: () => openSelect('story'), versus: () => openSelect('versus'), survival: () => openSelect('survival'), time: () => openSelect('time'), trials: () => openSelect('trials'), training: () => openSelect('training'), tutorial: startTutorial,
+  two: () => { if (isTouch && !input.padCount) { toast('Two players needs a keyboard or a gamepad. Connect one, press a button on it, then try again.'); return; } openSelect('two'); toast('Player 1: WASD and F G H R T. Player 2: arrows and J K L I O. Gamepads work too.'); },
+  settings: openSettings, mute: () => { audio.setMuted(!audio.isMuted()); applyOpt(); }, full: fullscreen, back: () => { audio.play('uiBack'); if (G.sel.step) { G.sel.step = 0; pickView(); } else toTitle(); }, confirm: confirmPick, moves: () => openMoves(G.sel.ids[G.sel.step]), next: () => G.next?.(), pause: () => pause(true), close: () => { audio.play('uiBack'); topModal()?.classList.remove('active'); },
+  level: () => { const k = Object.keys(LV); G.sel.level = k[(k.indexOf(G.sel.level) + 1) % 3]; pickView(); }, stage: () => { G.sel.stage = G.sel.stage >= 9 ? -1 : G.sel.stage + 1; pickView(); },
 };
-function maybeTutorial(fn) {
-  if (store.get('tutorialDone', false)) return fn();
-  G.pendingAfterTut = fn;
-  openModal('firstRun');
-}
-document.addEventListener('click', e => {
-  const b = e.target.closest?.('[data-act]');
-  if (!b) return;
-  audio.unlockAudio();
-  const a = ACTIONS[b.dataset.act];
-  if (a) { if (!['back', 'confirm'].includes(b.dataset.act)) audio.play('ui'); a(); }
-});
-// Make every pointerdown on a button feel immediate
-document.addEventListener('pointerdown', e => { audio.unlockAudio(); const b = e.target.closest?.('.btn,.card'); if (b) { b.classList.add('pressed'); setTimeout(() => b.classList.remove('pressed'), 120); } });
+document.addEventListener('click', e => { audio.unlockAudio(); audio.resumeMusic(); const p = e.target.closest?.('[data-pal]'); if (p) { const s = G.sel, i = +p.dataset.pal; if (!unlocked(s.ids[s.step], i)) { toast(LOCK[i](s.ids[s.step])); return; } s.pals[s.step] = i; audio.play('ui'); pickView(); return; } const b = e.target.closest?.('[data-act]'); if (!b) return; if (!['next', 'confirm', 'back', 'close'].includes(b.dataset.act)) audio.play('ui'); ACT[b.dataset.act]?.(); });
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { audio.unlockAudio(); audio.resumeMusic(); }, { passive: true });
+function fullscreen() { const d = document, el = d.documentElement; try { if (d.fullscreenElement || d.webkitFullscreenElement) { (d.exitFullscreen || d.webkitExitFullscreen).call(d); return; } const f = el.requestFullscreen || el.webkitRequestFullscreen; if (!f) { toast('Full screen isn\'t available in this browser'); return; } const p = f.call(el, { navigationUI: 'hide' }); p?.then?.(() => { screen.orientation?.lock?.('landscape')?.catch?.(() => {}); })?.catch?.(() => toast('The browser blocked full screen here')); } catch (e) { toast('Full screen isn\'t available here'); } }
+// drag the model round on the select screen
+let drag = null; $('#select').addEventListener('pointerdown', e => { if (e.target.id === 'select') drag = e.clientX; }); addEventListener('pointermove', e => { if (drag !== null) { G.spin += (e.clientX - drag) * 0.012; drag = e.clientX; } }); addEventListener('pointerup', () => { drag = null; }); addEventListener('pointercancel', () => { drag = null; });
 
-// ---------------- keyboard menu navigation ----------------
-function focusables() {
-  const modal = modalOpen();
-  const root = modal || $('.screen.active');
-  if (!root || G.screen === 'fight' && !modal) return [];
-  return [...root.querySelectorAll('button')].filter(b => b.offsetParent !== null && !b.disabled);
+// ---------- keyboard and gamepad menus ----------
+let fi = -1; const focusables = () => { const r = topModal() || (G.screen === 'fight' ? null : $('#' + G.screen)); return r ? [...r.querySelectorAll('button:not([disabled]),input[type=range],[data-act=next]')].filter(b => b.offsetParent !== null) : []; };
+function focusAt(i) { $$('.kfocus').forEach(b => b.classList.remove('kfocus')); fi = i; const f = focusables()[i]; if (f) { f.classList.add('kfocus'); f.scrollIntoView?.({ block: 'nearest' }); } }
+function nav(k) {
+  if (G.screen === 'dialogue') { if (k === 'a') G.next?.(); return; } const L = focusables(); if (!L.length) return; if (k === 'a') { if (fi < 0) (L.find(b => b.classList.contains('primary')) || L[0]).click(); else L[fi]?.click(); return; } if (k === 'b') { const m = topModal(); if (m) m.id === 'pause' ? pause(false) : ACT.close(); else if (G.screen === 'select') ACT.back(); return; }
+  if (fi < 0) { const p = G.screen === 'select' && !topModal() ? L.findIndex(b => b.classList.contains('fc') && b.classList.contains('on')) : L.findIndex(b => b.classList.contains('primary')); focusAt(Math.max(0, p)); audio.play('ui'); return; }
+  const c = L[fi]; if (c?.type === 'range' && (k === 'left' || k === 'right')) { c.value = +c.value + (k === 'right' ? 1 : -1) * c.step; c.dispatchEvent(new Event('input')); return; } const r = c.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2; let best = -1, bs = 1e9; L.forEach((b, i) => { if (i === fi) return; const q = b.getBoundingClientRect(), dx = q.left + q.width / 2 - cx, dy = q.top + q.height / 2 - cy; const [m, o] = { left: [-dx, dy], right: [dx, dy], up: [-dy, dx], down: [dy, dx] }[k]; if (m < 6) return; const s = m + Math.abs(o) * 2.2; if (s < bs) { bs = s; best = i; } }); if (best >= 0) { focusAt(best); audio.play('ui'); const b = L[best]; if (b.classList.contains('fc') && G.sel.ids[G.sel.step] !== b.dataset.id) { G.sel.ids[G.sel.step] = b.dataset.id; G.sel.pals[G.sel.step] = 0; pickView(); focusAt(focusables().findIndex(x => x.dataset.id === b.dataset.id)); } }
 }
-let kf = null;
-function clearKFocus() { if (kf) kf.classList.remove('kfocus'); kf = null; }
-function setKFocus(el) { clearKFocus(); kf = el; if (el) { el.classList.add('kfocus'); el.scrollIntoView?.({ block: 'nearest' }); } }
-function moveFocus(dx, dy) {
-  const els = focusables(); if (!els.length) return;
-  if (!kf || !els.includes(kf)) {
-    const pref = els.find(b => b.classList.contains('sel')) || els.find(b => b.classList.contains('primary')) || els[0];
-    return setKFocus(pref);
-  }
-  const r0 = kf.getBoundingClientRect(); const c0 = [r0.left + r0.width / 2, r0.top + r0.height / 2];
-  let best = null, bd = 1e9;
-  for (const el of els.filter(b => b !== kf)) {
-    const r = el.getBoundingClientRect(); const c = [r.left + r.width / 2, r.top + r.height / 2];
-    const vx = c[0] - c0[0], vy = c[1] - c0[1];
-    const along = vx * dx + vy * dy;
-    const d = along + Math.abs(vx * dy - vy * dx) * 2.2;
-    if (along > 4 && d < bd) { bd = d; best = el; }
-  }
-  if (best) { setKFocus(best); audio.play('ui'); if (best.classList.contains('card')) pickCard(best.dataset.id); }
-}
-window.addEventListener('keydown', e => {
-  audio.unlockAudio();
-  if (e.code === 'Escape' || e.code === 'KeyP') {
-    if (G.screen === 'fight' && !modalOpen()) { pause(true); return; }
-    const m = modalOpen();
-    if (m) { const back = m.dataset.back; if (back && ACTIONS[back]) ACTIONS[back](); return; }
-    if (G.screen === 'select') ACTIONS.back();
-    return;
-  }
-  if (G.screen === 'vs' && ['Enter', 'Space'].includes(e.code)) { clearTimeout(vsTimer); startFight(vsData); return; }
-  if (G.screen === 'fight' && !modalOpen()) { trySkipOutro(); return; }
-  const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, -1], KeyS: [0, 1] };
-  if (dirs[e.code]) { e.preventDefault(); moveFocus(...dirs[e.code]); return; }
-  if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyJ') {
-    e.preventDefault();
-    if (!kf) { moveFocus(0, 1); if (!kf) return; }
-    if (kf.classList.contains('card') && G.screen === 'select') { pickCard(kf.dataset.id); confirmSelect(); return; }
-    kf.click();
-  }
-});
+addEventListener('keydown', e => { if (e.code === 'Escape' || e.code === 'KeyP') { if (topModal()) { nav('b'); return; } if (G.screen === 'fight') { pause(true); return; } nav('b'); return; } if (G.screen === 'fight' && !topModal()) return; const k = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down', Enter: 'a', Space: 'a' }[e.code]; if (k) { e.preventDefault(); nav(k); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (G.screen === 'fight' && !G.paused) pause(true); else audio.suspendAudio(true); } else if (!G.paused) audio.suspendAudio(false); }); addEventListener('blur', () => { if (G.screen === 'fight' && !G.paused && !G.noBlur) pause(true); });
 
-// Tap or press any key during the final K.O. outro to jump straight to the results.
-function trySkipOutro() {
-  const m = G.match;
-  if (!m || G.paused || modalOpen() || performance.now() - (G.roundEndAt || 0) < 600) return;
-  if (m.phase === 'roundEnd' && m.phaseTotal < 170 && m.phaseTimer > 1) { m.slowmo = 0; m.hitstop = 0; m.phaseTimer = 1; }
-  else if (m.phase === 'matchEnd' && G.resultTimer < 9) G.resultTimer = 9;
-}
-document.addEventListener('pointerdown', () => { if (G.screen === 'fight') trySkipOutro(); }, true);
-
-// Adaptive render resolution. Decisions use the MEDIAN frame time of a rolling ~1.5 s window, so isolated long frames
-// (GC, a tab hiccup, a 150 ms stall) never move it: at least half of the recent frames must be slow. Step back up
-// after ~3 s of good frames. A failed step-up blocks that scale for 10 s only, so the scale always recovers to the cap.
-// A value is persisted only after it has held for 10 s, so transient stalls are never remembered across sessions.
-const ADAPT_WIN = 90, ADAPT_EVERY = 12;
-function adapt(dt) {
-  const A = adapt;
-  if (A.skip > 0) { A.skip--; return; }
-  const w = A.win;
-  w.push(dt); if (w.length > ADAPT_WIN) w.shift();
-  A.since += dt;
-  if (A.since > 10000 && A.saved !== R.scale) { store.set('renderScale', R.scale); A.saved = R.scale; }
-  if (++A.n < ADAPT_EVERY || w.length < 24) return;
-  A.n = 0;
-  const sorted = [...w].sort((x, y) => x - y);
-  const med = sorted[sorted.length >> 1];
-  const now = performance.now();
-  if (now > A.failedUntil) A.failed = 99;
-  const change = next => { setRenderScale(R, next); A.since = 0; A.good = 0; A.skip = 10; w.length = 0; };
-  if (med > 20 && R.scale > SCALE_MIN) {
-    A.failed = R.scale; A.failedUntil = now + 10000;
-    change(Math.max(SCALE_MIN, Math.min(R.scale - 0.25, Math.floor(R.scale * Math.sqrt(17 / med) * 4) / 4)));
-  } else if (med < 17.6) {
-    const up = R.scale + 0.25;
-    if (++A.good >= 15 && up <= R.cap && up < A.failed) change(up);
-  } else A.good = 0;
-}
-adapt.win = []; adapt.good = 0; adapt.n = 0; adapt.failed = 99; adapt.failedUntil = 0; adapt.skip = 0;
-adapt.since = 0; adapt.saved = null;
-
-const tutBoxEl = $('#tutBox');
-// ---------------- main loop ----------------
-const STEP_MS = 1000 / FPS;
-let last = performance.now();
-G.acc = 0;
-function frame(now) {
-  requestAnimationFrame(frame);
-  let dt = now - last; last = now;
-  if (dt > 100) dt = 100; // clamp after tab switch / hitch
-  G.frameTimes.push(dt); if (G.frameTimes.length > 60) G.frameTimes.shift();
-  G.fps = 1000 / (G.frameTimes.reduce((a, b) => a + b, 0) / G.frameTimes.length);
-  if (G.screen === 'fight' && G.match) {
-    if (!G.paused) {
-      G.acc += dt * G.speed;
-      let n = 0;
-      while (G.acc >= STEP_MS && n++ < 8) { tick(); G.acc -= STEP_MS; }
-      if (n >= 8) G.acc = 0;
+// ---------- match events -> HUD ----------
+const EXN = f => f.colors?.aura || '#ffc84a';
+function onEvents(m, evs) {
+  const live = G.screen === 'fight'; for (const e of evs) {
+    if (G.mode !== 'attract') audio.onEvent(e, m); if (!live) continue; const f = m.p[e.side];
+    switch (e.type) {
+      case 'round': if (!m.training) { hud.big(G.mode === 'survival' || G.mode === 'time' ? 'Ready' : m.wins.every(w => w === m.roundsToWin - 1) && m.roundsToWin > 1 ? 'Final round' : `Round ${e.round}`); audio.announce(m.wins.every(w => w === m.roundsToWin - 1) && m.roundsToWin > 1 ? 'Final round' : `Round ${e.round}`); } break; case 'fight': hud.big('Fight'); audio.play('count'); break; case 'ko': hud.big('K.O.', true); audio.announce('K O'); buzz(60); break; case 'roundEnd': if (e.result === 'time') hud.big('Time'); else if (e.result === 'double') hud.big('Double K.O.', true); break; case 'flawless': setTimeout(() => { if (G.screen === 'fight') hud.big('Flawless'); }, 1100); break;
+      case 'hit': { const a = 1 - e.side; if (e.combo >= 2) hud.combo(a, e.combo, f.comboDmg, m); const p = scene.cam.project([e.x / 100 - 8 + (Math.random() - 0.5) * 0.3, e.y / 100 + 0.35, 0]); hud.num(p[0] * innerWidth, p[1] * innerHeight, e.dmg, e.dmg >= 90); if (a === 0) { if (e.combo === 1) G.track = []; if (G.track[G.track.length - 1] !== e.mid) G.track.push(e.mid); } if (!e.side && !input.two) buzz(e.power >= 2 ? 30 : 12); break; }
+      case 'super': hud.superName(e.name, EXN(scene.actors[e.side])); break; case 'ex': hud.call(e.side, 'EX ' + e.name); break; case 'special': hud.call(e.side, e.name); break; case 'punish': hud.call(e.side, 'Punish'); break; case 'counter': hud.call(e.side, 'Counter'); break; case 'perfect': hud.call(e.side, 'Perfect guard'); break; case 'guardCrush': hud.call(1 - e.side, 'Guard break'); break; case 'burst': hud.call(e.side, 'Burst'); break; case 'wall': hud.call(1 - e.side, 'Wall bounce'); break; case 'armor': hud.call(e.side, 'Armour'); break; case 'tech': hud.call(e.side, 'Throw broken'); break;
     }
-    if (!G.paused) adapt(dt);
-    if (G.tutorial) tutBoxEl.classList.toggle('hideFx', G.match.superFreeze > 0);
-    const landscapeTouch = (isTouch || input.usingTouch) && !document.body.classList.contains('portrait');
-    render(R, G.match, {
-      hitboxes: G.hitboxes, frozen: G.paused, safeTop: G.safe.t, safeLeft: G.safe.l, safeRight: G.safe.r,
-      training: G.match.training && !G.tutorial, padRight: landscapeTouch ? 250 : 0,
-    });
-  } else if (G.screen === 'select' || G.screen === 'title') {
-    // idle: nothing to draw on the game canvas
   }
 }
+function buzz(ms) { if (opt.vibrate && input.usingTouch) try { navigator.vibrate?.(ms); } catch (e) { /* unsupported */ } }
 
-// ---------------- test hooks ----------------
-window.__game = {
-  get state() { return { screen: G.screen, mode: G.mode, paused: G.paused, fps: Math.round(G.fps), tutorialStep: G.tutorial?.step ?? null }; },
-  get match() { return G.match; },
-  G, R, input,
-  start(opts = {}) { startFight({ p1: 'kaito', p2: 'sora', stage: 0, level: 'normal', ...opts }); return G.match; },
-  setSpeed(s) { G.speed = s; },
-  fillMeter(side = 0) { if (G.match) G.match.p[side].meter = 100; },
-  setHp(side, hp) { if (G.match) G.match.p[side].hp = hp; },
-  skipIntro() { if (G.match) { G.match.phase = 'fight'; G.match.phaseTimer = 0; } },
-  roster: ROSTER.map(r => r.id),
-};
+// frame data for training: how many frames sooner (or later) you recover than the dummy
+const busy = f => !['idle', 'walk', 'crouch', 'jump', 'land'].includes(f.state);
+function frameData(m) { const [a, b] = m.p; if (a.state === 'attack' && a.mf <= 1 && a.move) { G.fd = { mv: a.move, a: 0, b: 0, on: true }; } const d = G.fd; if (d?.on) { if (busy(a)) d.a = m.frame; if (['hitstun', 'blockstun', 'crushed', 'juggle', 'down', 'getup'].includes(b.state)) { d.b = m.frame; d.hit = b.state === 'blockstun' ? 'on block' : 'on hit'; } if (!busy(a) && !busy(b)) d.on = false; const adv = d.b ? d.b - d.a : null; hud.data(`${d.mv.name || d.mv.id}: startup ${d.mv.startup}, active ${d.mv.active}, recovery ${d.mv.recovery}${!d.on && adv !== null ? `, ${adv >= 0 ? '+' : ''}${adv} ${d.hit}` : ''}`); } }
+function drawBoxes() { const c = $('#overlay'), g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); if (!G.boxes || G.screen !== 'fight' || G.mode !== 'training') return; const box = (b, col) => { const p = scene.cam.project([b.x0 / 100 - 8, b.y0 / 100, 0]), q = scene.cam.project([b.x1 / 100 - 8, b.y1 / 100, 0]); g.fillStyle = col + '44'; g.strokeStyle = col; g.lineWidth = 2; const r = [p[0] * c.width, q[1] * c.height, (q[0] - p[0]) * c.width, (p[1] - q[1]) * c.height]; g.fillRect(...r); g.strokeRect(...r); }; for (const f of G.m.p) { box(hurtBox(f), '#46d8c4'); const v = f.move; if (f.state === 'attack' && v?.box && f.mf >= v.startup && f.mf < v.startup + v.active) { const x0 = f.facing > 0 ? f.x + v.box.x : f.x - v.box.x - v.box.w; box({ x0, x1: x0 + v.box.w, y0: f.y + v.box.y, y1: f.y + v.box.y + v.box.h }, '#ff4f6e'); } } for (const p of G.m.projectiles) if (!p.dead) box({ x0: p.x - p.w / 2, x1: p.x + p.w / 2, y0: p.y, y1: p.y + p.h }, '#ff4f6e'); }
 
-// ---------------- boot ----------------
-R.scale = +store.get('renderScale', 0) || 0;
-layout();
-syncAudioBtns();
-show('title');
-requestAnimationFrame(frame);
-if (!isTouch) setControlsVisible(input, false);
-input.onAny = () => audio.unlockAudio();
+// ---------- main loop ----------
+function tick() {
+  const m = G.m; G.ticks++; if (G.locking || ['select', 'talk'].includes(m.phase)) m.p.forEach(f => { f.anim++; });
+  if (m.phase === 'select' || m.phase === 'talk') { scene.tick(m, []); return; }
+  const live = G.screen === 'fight'; const i1 = G.ai[0] ? aiInput(m, 0, G.ai[0]) : live ? readInput(input) : emptyInput(); let i2;
+  if (G.cfg.two) i2 = readInput2(input); else if (G.coach) i2 = dummy(G.dummyNow, m); else if (G.mode === 'training') i2 = G.dummy === 'cpu' ? aiInput(m, 1, G.ai[1]) : dummy(G.dummy, m); else i2 = aiInput(m, 1, G.ai[1]);
+  if (G.mode === 'training' && G.endless) m.p[0].meter = 100;
+  const evs = G.evs = G.pre || []; G.pre = null; const k = m.events.length ? m.events.splice(0) : []; evs.push(...k); step(m, { p1: i1, p2: i2 }); evs.push(...m.events.splice(0)); scene.tick(m, evs); onEvents(m, evs);
+  if (live) { hud.update(m); if (G.coach) G.coach.tick(); if (G.mode === 'training') frameData(m); const f = m.p[0]; setStar(input, ['hitstun', 'juggle'].includes(f.state) && f.meter >= BURST_COST && !f.burstUsed ? 'burst' : f.meter >= 100 ? 'super' : f.meter >= EX_COST ? 'ex' : 'none'); if (G.ticks % 30 === 0) audio.setHeat(m.p.some(p => p.hp / p.maxHp < 0.3) || m.wins.some(w => w === m.roundsToWin - 1 && m.roundsToWin > 1) ? 1 : 0); if (G.mode === 'time') hud.sub(mmss(G.run.frames + m.frame)); }
+  if (m.phase === 'matchEnd' && !G.done) { G.done = true; setTimeout(() => { if (G.m === m) matchOver(); }, G.mode === 'attract' ? 1400 : 250); }
+}
+function view(m, dt) {
+  const p = portrait(), v = { paused: G.paused }; const cam = scene.cam; cam.shift = [0, 0];
+  if (G.view.select) { if (drag === null) G.spin += Math.sin(G.t * 0.5) * dt * 0.16; const h = (scene.actors[0]?.rig.rest[4][1] || 1.5) + 0.3; v.turn = [G.spin]; v.shot = p ? cam.shot([0, h * 0.5, 0], 0, 0.03, h * 2.5, 24) : cam.shot([0, h * 0.42, 0], 0, 0.03, h * 1.32, 24); cam.shift = p ? [0, -0.3] : [0.36, -0.14]; v.shotId = 'sel'; v.vig = 0.15; }
+  else if (m.phase === 'talk') { const i = G.view.talk, a = scene.actors[i], x = m.p[i].x / 100 - 8, d = m.p[i].facing, h = (a?.rig.rest[4][1] || 1.5); v.turn = [0.55, 0.55]; v.shot = cam.shot([x + d * (p ? 0.12 : 0.35), h - 0.22, 0], d * 0.25, 0.02, p ? 2.1 : 1.5, 26); v.shotId = 'talk' + i; if (cam.mode !== v.shotId) v.snap = true; v.faces = i ? [undefined, m.p[1].anim % 40 < 20 ? 2 : 0] : [m.p[0].anim % 40 < 20 ? 2 : 0]; if (p) cam.shift = [0, -0.25]; }
+  else if (G.screen === 'results') { if (p) cam.shift = [0, -0.42]; else v.offset = 0.75; }
+  else if (G.screen === 'title') { cam.shift = p ? [0, -0.5] : [-0.3, 0]; v.cinema = false; v.vig = 0.12; }
+  else if (p) cam.shift = [0, m.superFreeze > 0 || m.phase !== 'fight' ? -0.3 : -0.45];
+  return v;
+}
+function frame(ts) {
+  requestAnimationFrame(frame); const raw = Math.min(100, ts - (G.last || ts)); G.last = ts; if (!G.m || scene.lost) return; const dt = raw / 1000; G.t += dt;
+  for (const [i, k] of pollPads(input)) { if (k === 'start') { if (G.screen === 'fight') topModal() ? pause(false) : pause(true); else nav('a'); } else if (G.screen !== 'fight' || topModal()) { if (k === 'up' && input.pads[i].a) nav('a'); else nav(k); } }
+  let al = 1; if (!G.paused) { const near60 = raw > 13.5 && raw < 20 && G.speed === 1; if (near60) { G.acc = 0; tick(); } else { G.acc += raw * G.speed; let n = 0; while (G.acc >= 1000 / 60 && n++ < 6) { G.acc -= 1000 / 60; tick(); } if (n >= 6) G.acc = 0; al = G.acc / (1000 / 60); } }
+  scene.render(G.m, al, G.paused ? 0 : Math.max(dt, 0.001), view(G.m, dt)); if (G.boxes || G.hadBoxes) { drawBoxes(); G.hadBoxes = G.boxes; }
+  adapt(raw);
+}
+// keep the frame rate up by lowering the 3D resolution before anything else; text and buttons stay sharp
+const A = { n: 0, sum: 0, bad: 0, hold: 0 }; function adapt(ms) { if (G.paused || ms > 90 || document.hidden) return; A.sum += ms; if (++A.n < 40) return; const avg = A.sum / A.n; A.n = A.sum = 0; G.fps = Math.round(1000 / avg); if (avg > 19.8) { A.bad++; if (scene.scale > 0.46) { scene.setScale(scene.scale - (avg > 28 ? 0.16 : 0.08)); A.hold = 12; } else if (opt.quality === 'auto' && scene.qn !== 'low' && A.bad > 3) { scene.scale = 0.7; scene.setQuality('low'); A.bad = 0; } } else { A.bad = 0; if (avg < 17.4 && scene.scale < 1 && --A.hold < 0) { scene.setScale(scene.scale + 0.05); A.hold = 10; } } }
+
+// ---------- boot ----------
+async function boot() {
+  const bar = $('#bootBar'), wait = () => new Promise(r => setTimeout(r, 0)); layout(); applyOpt(); scene.onrestore = () => location.reload(); try { await Promise.race([Promise.all([document.fonts.load('800 20px Grenze'), document.fonts.load('600 16px Barlow'), document.fonts.load('italic 800 20px BarlowNum')]), new Promise(r => setTimeout(r, 1500))]); } catch (e) { /* fall back to system fonts */ }
+  const sc = scene.scale; scene.resize(256, 256); for (let i = 0; i < ROSTER.length; i++) { drawFace(ROSTER[i].id); bar.style.width = 10 + i * 9 + '%'; $('#bootMsg').textContent = `Waking ${nice(ROSTER[i].name)}`; await wait(); } scene.scale = sc; layout(); toTitle(); $('#boot').classList.remove('active'); if (!store.get('tutorialDone', false) && !save.wins) $('[data-act=tutorial] small').textContent = 'New here? Start with this'; requestAnimationFrame(frame);
+}
+boot();
+
+// hooks for the automated tests
+window.__game = { get screen() { return G.screen; }, get match() { return G.m; }, get G() { return G; }, scene, input, show, fight, openSelect, toTitle, matchOver, results, roster: ROSTER, start(o = {}) { G.mode = o.training ? 'training' : 'versus'; G.coach = null; G.sel = G.sel || { step: 0, ids: ['juno', 'orrel'], pals: [0, 0], stage: -1, level: 'normal' }; fight({ p1: 'juno', p2: 'orrel', stage: 0, ...o }); }, skipIntro() { G.m.phase = 'fight'; }, fillMeter(i = 0) { G.m.p[i].meter = 100; }, setHp(i, v) { G.m.p[i].hp = v; }, setSpeed(v) { G.speed = v; }, faces };

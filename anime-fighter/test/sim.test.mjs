@@ -244,4 +244,34 @@ test('KO to match end takes under 2.5 s of sim time on the deciding round', () =
   assert.ok(k < 150, `outro took ${k} frames`);
 });
 
+// ---- guard gauge, perfect guard, EX, burst, air game, trials ----
+const evs = (m, n, p1 = {}, p2 = {}) => { const out = []; for (let i = 0; i < n; i++) { m.events.length = 0; step(m, { p1: I(typeof p1 === 'function' ? p1(i) : p1), p2: I(typeof p2 === 'function' ? p2(i) : p2) }); out.push(...m.events); } m.events.length = 0; return out; };
+const has = (l, t, side) => l.some(e => e.type === t && (side === undefined || e.side === side));
+const ready = o => { const m = createMatch(o); toFight(m); close(m); return m; };
+
+test('holding block against constant pressure breaks the guard, and the gauge refills when left alone', () => {
+  const m = ready({ training: true }); let broke = false;
+  for (let k = 0; k < 40 && !broke; k++) { close(m); broke = has(evs(m, 34, i => ({ heavy: i < 2 }), { block: true }), 'guardCrush'); }
+  assert.ok(broke, 'guard crush happened'); run(m, 600); assert.ok(m.p[1].guard >= 99, `guard back to ${m.p[1].guard}`);
+});
+test('a block pressed just before contact is a perfect guard: no damage, attacker loses their turn', () => {
+  let ok = false;
+  for (let t = 0; t < 24 && !ok; t++) { const m = ready({}); const l = evs(m, 40, i => ({ heavy: i < 2 }), i => ({ block: i >= t && i < t + 4 })); if (has(l, 'perfect')) { ok = true; assert.equal(m.p[1].hp, m.p[1].maxHp); } }
+  assert.ok(ok, 'some timing gives a perfect guard');
+});
+test('EX special spends a third of the meter and out-damages the normal special', () => {
+  const dmg = ex => { const m = ready({}); m.p[0].meter = 60; const l = evs(m, 90, i => (ex ? { super: i < 2 } : { special: i < 2 })); return [m.p[1].maxHp - m.p[1].hp, m.p[0].meter, has(l, 'ex', 0)]; };
+  const [a, , ea] = dmg(false), [b, mb, eb] = dmg(true); assert.ok(!ea && eb); assert.ok(b > a, `${b} vs ${a}`); assert.ok(mb < 60, `meter ${mb}`);
+});
+test('burst escapes hitstun once per round and costs half the meter', () => {
+  const m = ready({}); m.p[1].meter = 90; const l = evs(m, 60, i => ({ light: i % 8 < 2 }), i => ({ super: i > 14 && i < 20 })); assert.ok(has(l, 'burst', 1)); assert.ok(m.p[1].burstUsed); assert.ok(m.p[1].meter < 60);
+});
+test('air dash moves a jumping fighter without landing', () => {
+  const m = ready({}); m.p[0].x = 500; m.p[1].x = 1200; const l = evs(m, 40, i => ({ up: i < 3, dash: i === 14 ? 1 : 0 })); assert.ok(has(l, 'airdash', 0)); assert.ok(m.p[0].x > 600, `x ${m.p[0].x}`);
+});
+test('the same seed and inputs give the same match, frame for frame', () => {
+  const go = () => { const m = createMatch({ seed: 77, p1: 'dune', p2: 'halla' }), a = createAI('hard'), b = createAI('hard'); for (let i = 0; i < 3000; i++) step(m, { p1: aiInput(m, 0, a), p2: aiInput(m, 1, b) }); return JSON.stringify(m.p.map(f => [f.x, f.y, f.hp, f.meter, f.guard, f.state])); }; assert.equal(go(), go());
+});
+test('carried health and meter are honoured (survival)', () => { const m = createMatch({ hp: [300, null], meter: [40, 0] }); assert.equal(m.p[0].hp, 300); assert.equal(m.p[0].meter, 40); assert.equal(m.p[1].hp, m.p[1].maxHp); });
+
 console.log(`\n${passed} passed`);

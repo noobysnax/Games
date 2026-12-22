@@ -24,10 +24,10 @@ export class Actor {
   free() { this.mesh.free(); this.gl.deleteTexture(this.tex); }
 
   // f: sim fighter (or a lookalike), t: seconds, dt: seconds of animation time to advance, al: sub-frame 0..1
-  update(f, t, dt, al = 0, opt = {}) {
+  update(f, t, dt, al = 1, opt = {}) {
     const s = this.mem; const fr = dt * 60;
     if (f.state === 'walk') s.walk += Math.abs(f.vx) * fr * 0.0168 / this.kl * (Math.sign(f.vx) === f.facing ? 1 : 1);
-    evalPose(this.goal, f, s, t, al);
+    evalPose(this.goal, f, s, t, al - 1);
     const key = f.state + (f.state === 'attack' ? f.move?.id + (f.stats?.swings || '') + (f.mf < this.lastMf ? 'n' + (this.nk = (this.nk || 0) + 1) : 'n' + (this.nk || 0)) : f.state === 'hitstun' ? (s.hits || 0) : '');
     this.lastMf = f.state === 'attack' ? f.mf : 0;
     if (key !== this.key) {
@@ -36,7 +36,7 @@ export class Actor {
     }
     this.bt = Math.min(1, this.bt + fr / this.bl);
     if (this.fresh || opt.snap) { this.cur.set(this.goal); this.bt = 1; } else lerpPose(this.cur, this.from, this.goal, smooth(this.bt));
-    const y = f.y / 100, x = f.x / 100 - 8;
+    const ix = this.x1 === f.x ? this.x0 + (f.x - this.x0) * al : f.x, iy = this.y1 === f.y ? this.y0 + (f.y - this.y0) * al : f.y; const y = iy / 100, x = ix / 100 - 8;
     this.pos = [x, y, opt.z || 0]; this.dir = f.facing;
     this.solve(this.cur, x, y, opt.z || 0, f.facing, t);
     this.cloth(this.fresh ? 0 : dt, t, opt.wind ?? 0.5);
@@ -56,7 +56,7 @@ export class Actor {
     const R = this.rig, L = this.local, b = this.bones, kl = this.kl;
     const hips = [p[P.hx], R.rest[0][1] - p[P.hd] * kl, p[P.hz] * kl];
     // world = T * facing(mirrored for the left-facing side) * flip about the hips
-    const s = this.scale, W = this.world; basis(tA, [0, 0, -s], [0, s, 0], [face * s, 0, 0], [x, y, z]);
+    const s = this.scale, W = this.world; const ph = -face * (this.turn || 0), cp = Math.cos(ph) * s, sp = Math.sin(ph) * s; basis(tA, [-sp, 0, -cp], [0, s, 0], [face * cp, 0, -face * sp], [x, y, z]);
     if (p[P.fp] || p[P.fy]) { const a = euler(M(), p[P.fy], 0, 0, hips), q = euler(tB, 0, p[P.fp], 0); const u = mmul(M(), a, q); const v = M(); v[12] = -hips[0]; v[13] = -hips[1]; v[14] = -hips[2]; mmul(u, u.slice(), v); mmul(W, tA, u); } else W.set(tA);
     euler(b[0], p[P.hr], p[P.hr + 1], p[P.hr + 2], hips);
     euler(tB, p[P.cr] * 0.45, p[P.cr + 1] * 0.5, p[P.cr + 2] * 0.5, L[1]); mmul(b[1], b[0], tB);

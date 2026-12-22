@@ -147,7 +147,7 @@ function head(b, r, p, { jaw = 0.42, ears = true, face = true } = {}) {
 }
 // hair cap: upper back of the skull, open at the face
 function hairCap(b, r, { k = 1.07, front = 0.42, low = -0.35 } = {}) {
-  const c = r.hc, R = mul(r.hr, k);
+  const c = r.hc, R = mul(r.hr, k); b.bone(B.head);
   b.ball(add(c, [0, 0.006, -0.006]), R, { nu: 22, nv: 14, deform: headShape(0.3), keep: t => t.every(u => u[1] > front + 0.25 * Math.abs(u[0]) || (u[2] < 0.3 - Math.max(0, -u[1]) * 0.9 && u[1] > low)) });
 }
 // lock of hair: angles in the head frame. az: 0 front, + to the left; el: 0 equator, 90 top

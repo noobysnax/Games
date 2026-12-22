@@ -1,6 +1,11 @@
 // Keyboard + multi-touch virtual controls. Everything acts on keydown / pointerdown (never click).
 import { emptyInput } from './sim.js';
 
+// Two players on one keyboard: WASD + F G H R T for player 1, arrows + J K L I O for player 2.
+const KEYS2 = [
+  { KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down', KeyF: 'light', KeyG: 'heavy', KeyH: 'special', KeyR: 'super', KeyT: 'block', ShiftLeft: 'block', Space: 'up' },
+  { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', KeyJ: 'light', KeyK: 'heavy', KeyL: 'special', KeyI: 'super', KeyO: 'block', ShiftRight: 'block', Numpad1: 'light', Numpad2: 'heavy', Numpad3: 'special', Numpad5: 'super', Numpad0: 'block' },
+];
 const KEYMAP = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', Space: 'up',
   ArrowDown: 'down', KeyS: 'down', KeyJ: 'light', KeyZ: 'light', KeyK: 'heavy', KeyX: 'heavy', KeyL: 'special', KeyC: 'special',
@@ -19,10 +24,14 @@ export const BUTTONS = [
 export function createInput(root) {
   const I = {
     keys: new Set(), touch: emptyInput(), dash: 0, lastTap: {}, enabled: false, usingTouch: false,
-    stick: { id: null, ox: 0, oy: 0, x: 0, y: 0, lastX: 0, lastT: 0 }, btnEls: {}, onAny: null, layoutMode: 'landscape',
+    stick: { id: null, ox: 0, oy: 0, x: 0, y: 0, lastX: 0, lastT: 0 }, btnEls: {}, onAny: null, two: false, vibrate: true, keys2: new Set(), dash2: 0, pads: [{}, {}], onPadMenu: null,
   };
 
   window.addEventListener('keydown', e => {
+    if (I.two && I.enabled) {
+      for (let i = 0; i < 2; i++) { const q = KEYS2[i][e.code]; if (!q) continue; e.preventDefault(); if (e.repeat) return; const now = performance.now(); if (q === 'left' || q === 'right') { const t = 'p' + i + q; if (I.lastTap[t] && now - I.lastTap[t] < 230) I[i ? 'dash2' : 'dash'] = q === 'right' ? 1 : -1; I.lastTap[t] = now; } (i ? I.keys2 : I.keys).add(q); }
+      return;
+    }
     const k = KEYMAP[e.code];
     if (k && I.enabled) e.preventDefault();
     if (!k || e.repeat) return;
@@ -33,8 +42,8 @@ export function createInput(root) {
     }
     I.keys.add(k);
   }, { passive: false });
-  window.addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) I.keys.delete(k); });
-  window.addEventListener('blur', () => { I.keys.clear(); releaseAll(I); });
+  window.addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k && !I.two) I.keys.delete(k); if (I.two) { const a = KEYS2[0][e.code], b = KEYS2[1][e.code]; if (a) I.keys.delete(a); if (b) I.keys2.delete(b); } });
+  window.addEventListener('blur', () => { I.keys.clear(); I.keys2.clear(); releaseAll(I); });
 
   // --- touch overlay ---
   const wrap = document.createElement('div');
@@ -60,7 +69,7 @@ export function createInput(root) {
       try { el.setPointerCapture(e.pointerId); } catch (_) {}
       el.classList.add('down'); I.touch[b.id] = true; I.usingTouch = true;
       if (I.onAny) I.onAny();
-      if (navigator.vibrate && b.id !== 'block') try { navigator.vibrate(8); } catch (_) {}
+      if (I.vibrate && navigator.vibrate && b.id !== 'block') try { navigator.vibrate(8); } catch (_) {}
     };
     const up = e => { e.preventDefault(); el.classList.remove('down'); I.touch[b.id] = false; };
     el.addEventListener('pointerdown', down);
@@ -143,7 +152,29 @@ export function readInput(I) {
   for (const b of ['light', 'heavy', 'special', 'super', 'block']) inp[b] = k.has(b) || I.touch[b];
   if (inp.left && inp.right) { inp.left = inp.right = false; }
   inp.dash = I.dash; I.dash = 0;
+  if (!I.two || I.padCount > 1) mergePad(I, 0, inp);
   return inp;
 }
+// second local player: right half of the keyboard, or a gamepad (the only one connected, or the second of two)
+export function readInput2(I) {
+  const inp = emptyInput(); for (const k of I.keys2) inp[k] = true;
+  if (inp.left && inp.right) inp.left = inp.right = false;
+  inp.dash = I.dash2; I.dash2 = 0; mergePad(I, I.padCount > 1 ? 1 : 0, inp); return inp;
+}
 
-export function setSuperReady(I, ready) { I.btnEls.super?.classList.toggle('ready', ready); }
+// ---- gamepads: standard mapping. X light, Y heavy, B special, A jump, RB / RT star, LB / LT block ----
+const PADMAP = { 2: 'light', 3: 'heavy', 1: 'special', 0: 'up', 5: 'super', 7: 'super', 4: 'block', 6: 'block', 12: 'up', 13: 'down', 14: 'left', 15: 'right' };
+export function pollPads(I) {
+  let list = []; try { list = [...(navigator.getGamepads?.() || [])].filter(p => p && p.connected); } catch (e) { /* blocked by the page policy */ }
+  I.padCount = list.length; const out = [];
+  for (let i = 0; i < 2; i++) {
+    const p = list[i], prev = I.pads[i] || {}; const now = {}; if (p) { for (const b in PADMAP) if (p.buttons[b]?.pressed) now[PADMAP[b]] = true; const [x, y] = p.axes; if (x < -0.45) now.left = true; if (x > 0.45) now.right = true; if (y < -0.6) now.up = true; if (y > 0.5) now.down = true; now.start = p.buttons[9]?.pressed; now.a = p.buttons[0]?.pressed; now.b = p.buttons[1]?.pressed; }
+    const t = performance.now(); now.taps = prev.taps || {}; now.dash = prev.dash || 0; for (const d of ['left', 'right']) if (now[d] && !prev[d]) { if (now.taps[d] && t - now.taps[d] < 260) now.dash = d === 'right' ? 1 : -1; now.taps[d] = t; }
+    for (const k of ['up', 'down', 'left', 'right', 'a', 'b', 'start']) if (now[k] && !prev[k]) out.push([i, k]); I.pads[i] = now;
+  }
+  return out;
+}
+function mergePad(I, i, inp) { const p = I.pads[i]; if (!p || !I.padCount) return; for (const k of ['left', 'right', 'up', 'down', 'light', 'heavy', 'special', 'super', 'block']) if (p[k]) inp[k] = true; if (p.dash) { inp.dash = p.dash; p.dash = 0; } }
+
+// the star button says what it will do right now
+export function setStar(I, mode) { if (I.star === mode) return; I.star = mode; const el = I.btnEls.super; el.dataset.mode = mode; el.querySelector('.ts').textContent = { super: 'SUPER', ex: 'EX', burst: 'BURST' }[mode] || 'Star'; }
