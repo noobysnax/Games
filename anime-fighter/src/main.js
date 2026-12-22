@@ -235,16 +235,16 @@ function view(m, dt) {
   if (G.view.select) { if (drag === null) G.spin += Math.sin(G.t * 0.5) * dt * 0.16; const h = (scene.actors[0]?.rig.rest[4][1] || 1.5) + 0.3; v.turn = [G.spin]; v.shot = p ? cam.shot([0, h * 0.5, 0], 0, 0.03, h * 2.5, 24) : cam.shot([0, h * 0.42, 0], 0, 0.03, h * 1.32, 24); cam.shift = p ? [0, -0.3] : [0.36, -0.14]; v.shotId = 'sel'; v.vig = 0.15; }
   else if (m.phase === 'talk') { const i = G.view.talk, a = scene.actors[i], x = m.p[i].x / 100 - 8, d = m.p[i].facing, h = (a?.rig.rest[4][1] || 1.5); v.turn = [0.55, 0.55]; v.shot = cam.shot([x + d * (p ? 0.12 : 0.35), h - 0.22, 0], d * 0.25, 0.02, p ? 2.1 : 1.5, 26); v.shotId = 'talk' + i; if (cam.mode !== v.shotId) v.snap = true; v.faces = i ? [undefined, m.p[1].anim % 40 < 20 ? 2 : 0] : [m.p[0].anim % 40 < 20 ? 2 : 0]; if (p) cam.shift = [0, -0.25]; }
   else if (G.screen === 'results') { if (p) cam.shift = [0, -0.42]; else v.offset = 0.75; }
-  else if (G.screen === 'title') { cam.shift = p ? [0, -0.5] : [-0.3, 0]; v.cinema = false; v.vig = 0.12; }
+  else if (G.screen === 'title') { cam.shift = p ? [0, -0.5] : [-0.44, 0]; v.cinema = false; v.vig = 0.12; }
   else if (p) cam.shift = [0, m.superFreeze > 0 || m.phase !== 'fight' ? -0.3 : -0.45];
   return v;
 }
 function frame(ts) {
   requestAnimationFrame(frame); const raw = Math.min(100, ts - (G.last || ts)); G.last = ts; if (!G.m || scene.lost) return; const dt = raw / 1000; G.t += dt;
   for (const [i, k] of pollPads(input)) { if (k === 'start') { if (G.screen === 'fight') topModal() ? pause(false) : pause(true); else nav('a'); } else if (G.screen !== 'fight' || topModal()) { if (k === 'up' && input.pads[i].a) nav('a'); else nav(k); } }
+  adapt(raw); // before drawing: resizing the canvas clears it
   let al = 1; if (!G.paused) { const near60 = raw > 13.5 && raw < 20 && G.speed === 1; if (near60) { G.acc = 0; tick(); } else { G.acc += raw * G.speed; let n = 0; while (G.acc >= 1000 / 60 && n++ < 6) { G.acc -= 1000 / 60; tick(); } if (n >= 6) G.acc = 0; al = G.acc / (1000 / 60); } }
   scene.render(G.m, al, G.paused ? 0 : Math.max(dt, 0.001), view(G.m, dt)); if (G.boxes || G.hadBoxes) { drawBoxes(); G.hadBoxes = G.boxes; }
-  adapt(raw);
 }
 // keep the frame rate up by lowering the 3D resolution before anything else; text and buttons stay sharp
 const A = { n: 0, sum: 0, bad: 0, hold: 0 }; function adapt(ms) { if (G.paused || ms > 90 || document.hidden) return; A.sum += ms; if (++A.n < 40) return; const avg = A.sum / A.n; A.n = A.sum = 0; G.fps = Math.round(1000 / avg); if (avg > 19.8) { A.bad++; if (scene.scale > 0.46) { scene.setScale(scene.scale - (avg > 28 ? 0.16 : 0.08)); A.hold = 12; } else if (opt.quality === 'auto' && scene.qn !== 'low' && A.bad > 3) { scene.scale = 0.7; scene.setQuality('low'); A.bad = 0; } } else { A.bad = 0; if (avg < 17.4 && scene.scale < 1 && --A.hold < 0) { scene.setScale(scene.scale + 0.05); A.hold = 10; } } }

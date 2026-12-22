@@ -1,4 +1,4 @@
-# Anime Fighter: Quality Standards and Judging Rubric
+# Emberveil: Quality Standards and Judging Rubric
 
 Target: a single-player arcade 2D fighting game (HTML5 canvas) played in a phone browser with touch controls, plus keyboard on desktop. Original fighters inspired by anime archetypes (Naruto / Jujutsu Kaisen style: ninja, cursed-energy sorcerer, etc.). No online play and no monetization. Art is procedural canvas drawing and sound is WebAudio synthesis. **No licensed names, likenesses or audio.**
 
@@ -185,6 +185,19 @@ The game **PASSES** only when **all** of the following are true:
 If the game fails, the judge's report lists a prioritized set of required fixes. The order is ★ criteria scoring < 4 first, then any criterion < 3, then the lowest scores. The FIXER plans and implements those fixes, and the JUDGE re-scores the entire rubric, not only the fixed items, to catch regressions.
 
 Scoring discipline for the judge: award a score only for behavior you verified with a screenshot, a source line reference, or a measured number. "Probably works" scores at most 2. If you can't test something because a hook is missing, say so and score from source evidence, capped at 3.
+
+---
+
+## 4b. Version 2 bar (3D rebuild, supersedes section 4 where stricter)
+
+Version 2 must beat version 1 in every category, so the bar is raised:
+
+1. **Overall average >= 4.5**, **no criterion below 4**, and rules 4 and 5 above still apply.
+2. "Arcade" in the rubric is called **Story** in version 2. Extra modes expected: two players, survival, time attack, trials.
+3. **C10 Look:** real-time 3D fighters and arenas with consistent cel shading, readable silhouettes and no broken geometry, in all ten arenas.
+4. **C4/C5 Depth:** guard gauge, perfect guard, EX moves, burst, throws with breaks, air dash, juggles, and distinct specials for ten fighters. AI-vs-AI win rates between 40% and 60% per fighter (`npm run balance`).
+5. **C16 Performance:** headless browsers here draw in software, so their frame rate is not evidence. Judge the simulation cost, the adaptive resolution logic and the absence of errors instead, and say that real-device speed is unmeasured.
+6. Sound can be measured (`test/audio.mjs`) but not heard. Say so rather than scoring taste.
 
 ---
 
