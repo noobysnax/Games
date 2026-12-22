@@ -8,9 +8,9 @@ import { emptyInput, STAGE_W, EX_COST, BURST_COST } from './sim.js';
 // tech: chance to break a throw by pressing H in time.
 export const LEVELS = {
   easy:   { expect: 0.06, react: 34, block: 0.2, aggr: 0.36, combo: 0.05, special: 0.05, superUse: 0.3,  antiAir: 0.12, throwP: 0.06, punish: 0.12, idle: 0.7,  guard: 0.05, reversal: 0.03, preBlock: 0.02, tech: 0.05, mix: 0.05, height: 0.2, ex: 0.05, burst: 0.05, perfect: 0, air: 0.1, wake: 0.1 },
-  normal: { expect: 0.35, react: 16, block: 0.5,  aggr: 0.55, combo: 0.5,  special: 0.25, superUse: 0.7,  antiAir: 0.45, throwP: 0.25, punish: 0.6,  idle: 0.12, guard: 0.75, reversal: 0.5,  preBlock: 0.6, tech: 0.4, mix: 0.3, height: 0.6, ex: 0.3, burst: 0.35, perfect: 0.05, air: 0.3, wake: 0.3 },
+  normal: { expect: 0.55, react: 16, block: 0.55,  aggr: 0.55, combo: 0.5,  special: 0.25, superUse: 0.7,  antiAir: 0.6, throwP: 0.25, punish: 0.6,  idle: 0.12, guard: 0.75, reversal: 0.5,  preBlock: 0.6, tech: 0.4, mix: 0.3, height: 0.75, ex: 0.3, burst: 0.35, perfect: 0.05, air: 0.3, wake: 0.3 },
   hard:   { expect: 0.6, react: 10, block: 0.78, aggr: 0.7,  combo: 0.9,  special: 0.35, superUse: 0.95, antiAir: 0.75, throwP: 0.45, punish: 0.9,  idle: 0.03, guard: 0.75, reversal: 0.7,  preBlock: 0.6, tech: 0.7, mix: 0.5, height: 0.85, ex: 0.6, burst: 0.7, perfect: 0.14, air: 0.45, wake: 0.5 },
-  boss:   { expect: 0.7, react: 8,  block: 0.85, aggr: 0.8,  combo: 1.0,  special: 0.4,  superUse: 1.0,  antiAir: 0.85, throwP: 0.5,  punish: 0.95, idle: 0.0,  guard: 0.8,  reversal: 0.8,  preBlock: 0.7, tech: 0.8, mix: 0.6, height: 0.92, ex: 0.75, burst: 0.85, perfect: 0.2, air: 0.5, wake: 0.6 },
+  boss:   { expect: 0.85, react: 7,  block: 0.92, aggr: 0.8,  combo: 1.0,  special: 0.4,  superUse: 1.0,  antiAir: 0.85, throwP: 0.5,  punish: 0.95, idle: 0.0,  guard: 0.8,  reversal: 0.8,  preBlock: 0.7, tech: 0.8, mix: 0.6, height: 0.92, ex: 0.75, burst: 0.85, perfect: 0.3, air: 0.5, wake: 0.6 },
 };
 
 // Per-style habits, so opponents feel different to fight
@@ -75,9 +75,9 @@ function think(m, side, ai) {
   // Remember which specials the opponent leans on: seeing the same one twice in ten seconds teaches the CPU to wait for it
   if (o.state === 'attack' && o.move?.special && !o.move.super && !o.move.proj && o.mf < (ai.seenMf ?? 99)) (ai.habit[o.move.id] ||= { mv: o.move, t: [] }).t.push(m.frame);
   ai.seenMf = o.state === 'attack' ? o.mf : 99;
-  let habit = null; for (const k in ai.habit) { const h = ai.habit[k]; while (h.t.length && m.frame - h.t[0] > 600) h.t.shift(); if (h.t.length >= (h.mv.kind === 'rising' ? 2 : 5) && h.mv.kind !== 'counter' && (!habit || h.t.length > habit.t.length)) habit = h; }
+  let habit = null; for (const k in ai.habit) { const h = ai.habit[k]; while (h.t.length && m.frame - h.t[0] > 600) h.t.shift(); if (h.t.length >= (h.mv.kind === 'rising' || h.mv.kind === 'grab' ? 2 : 5) && h.mv.kind !== 'counter' && (!habit || h.t.length > habit.t.length)) habit = h; }
 
-  const wary = habit ? Math.min(0.97, c.expect * habit.t.length / 3) : 0;
+  const wary = habit ? Math.min(0.97, c.expect * habit.t.length / (habit.mv.kind === 'grab' ? 1.6 : 3)) : 0;
 
   // Track the opponent's projectile spam
   for (const p of m.projectiles) if (p.owner !== side && p.age === 1) ai.projTimes.push(m.frame);
@@ -183,8 +183,13 @@ function think(m, side, ai) {
     holdBlock(8 + Math.floor(r() * 10));
     return { ...emptyInput(), block: true, [away]: true };
   }
+  // A repeated command grab can't be blocked, only jumped: hop it and land a heavy
+  if (habit?.mv.kind === 'grab' && f.y <= 0 && opp.y <= 0 && !['down', 'thrown', 'hitstun', 'juggle'].includes(opp.state) && dist < (habit.mv.range || 130) + 45 && !(opp.state === 'attack' && opp.mf > opp.move.startup + opp.move.active) && r() < wary) {
+    push({ up: true }, 3); push({}, 24); if (r() < c.combo) press('heavy', {}, 8);
+    return { ...emptyInput(), up: true };
+  }
   // A move they keep repeating: stand your ground in its range with the guard up, then punish
-  if (habit && f.y <= 0 && opp.y <= 0 && ['idle', 'walk', 'dash', 'crouch', 'getup'].includes(opp.state) && dist < moveReach(habit.mv) + 50 && r() < wary) {
+  if (habit && habit.mv.kind !== 'grab' && f.y <= 0 && opp.y <= 0 && ['idle', 'walk', 'dash', 'crouch', 'getup'].includes(opp.state) && dist < moveReach(habit.mv) + 50 && r() < wary) {
     holdBlock(9);
     return { ...emptyInput(), block: true, [away]: true };
   }

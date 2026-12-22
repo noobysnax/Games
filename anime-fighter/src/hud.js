@@ -9,7 +9,7 @@ export const hud = {
   numbers: true,
   show(v) { el.hud.classList.toggle('active', v); },
   setup(m, faces, names) {
-    S.forEach((s, i) => { s.v = {}; s.name.textContent = names?.[i] || m.p[i].def.name; const c = s.face.getContext('2d'); c.clearRect(0, 0, 96, 96); if (faces[i]) { c.save(); if (i) { c.translate(96, 0); c.scale(-1, 1); } c.drawImage(faces[i], 0, 0, 96, 96); c.restore(); } s.combo.classList.remove('on'); s.call.classList.remove('go'); }); el.big.className = ''; el.sup.className = ''; el.coach.textContent = ''; el.data.textContent = ''; el.sub.textContent = ''; last = '';
+    S.forEach((s, i) => { s.v = {}; s.name.textContent = names?.[i] || m.p[i].def.name; const c = s.face.getContext('2d'); c.clearRect(0, 0, 96, 96); if (faces[i]) { c.save(); if (i) { c.translate(96, 0); c.scale(-1, 1); } c.drawImage(faces[i], 0, 0, 96, 96); c.restore(); } s.combo.classList.remove('on'); s.call.classList.remove('go'); }); pool.forEach(n => { n.className = ''; }); el.big.className = ''; el.sup.className = ''; el.coach.textContent = ''; el.data.textContent = ''; el.sub.textContent = ''; last = '';
   },
   update(m) {
     m.p.forEach((f, i) => {

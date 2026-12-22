@@ -101,7 +101,7 @@ function startMove(m, f, id) {
   } else if (mv.special) {
     if (f.cd > 0) return false;
     if (mv.kind === 'projectile' && m.projectiles.some(p => p.owner === f.side && !p.dead && p.kind === mv.proj.kind)) return false;
-    f.cd = mv.kind === 'projectile' ? 48 : 32; f.stats.specials++; // projectiles recharge slower (anti-spam)
+    f.cd = mv.kind === 'projectile' ? 48 : mv.kind === 'grab' ? 84 : 32; f.stats.specials++; // projectiles recharge slower (anti-spam)
     emit(m, { type: 'special', side: f.side, name: mv.name, id: f.id, fx: mv.fx || mv.proj?.kind });
   }
   f.state = 'attack'; f.move = mv; f.mf = 0; f.hitsDone = 0; f.lastHit = -99; f.moveHit = false; f.moveBlocked = false;
@@ -299,6 +299,7 @@ function updateFighter(m, f, opp, inp) {
   if (f.invuln > 0) f.invuln--;
   if (f.flash > 0) f.flash--;
   if (f.cd > 0) f.cd--;
+  if (f.lag && f.state !== 'jump' && f.state !== 'land') f.lag = false; // thrown, hit or otherwise interrupted: the missed-uppercut penalty is over
   f.anim++;
   const fr = m.frame;
   if (f.guardT > 0) f.guardT--; else if (f.guard < GUARD_MAX) f.guard = Math.min(GUARD_MAX, f.guard + 0.35);
