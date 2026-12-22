@@ -92,7 +92,7 @@ After 20 clips, make more like the best three and drop the rest.
 
 | Day | Where | How |
 |---|---|---|
-| Mon | Creators and Discord | Ask creators to share **their own game's page**. Give them a clip and the play button from "My games" |
+| Mon | Creators and Discord | Ask creators to share **their own game's page**. Give them a clip and the play button from their "Post a game" page |
 | Tue | Hacker News, "Show HN" | Lead with the engineering: safely running strangers' games, and downloaded files that can join live rooms. [Readers doubt AI games](https://news.ycombinator.com/item?id=50877488). Stay to answer everything |
 | Wed | Reddit | One game, not the platform, in communities whose rules allow it. Read each sidebar first |
 | Thu | Product Hunt | Worth one try |
