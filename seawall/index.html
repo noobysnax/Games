@@ -92,9 +92,9 @@ body.event #score{display:none}
 #eAct .p{background:var(--curb)!important;color:var(--sea);flex:1 1 120px;font:400 22px/1 var(--sten)}
 #load{position:fixed;inset:0;z-index:40;background:var(--sea);display:grid;place-content:center;text-align:center;padding:24px}#load b{font:400 44px/1 var(--sten)}
 #shot{position:fixed;inset:0;z-index:41;background:#0b2b38f7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:var(--t) var(--r) var(--b) var(--l)}
-#shot img{min-height:0;flex:0 1 auto;max-width:100%;max-height:calc(100% - 120px);-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;border-radius:2px}
+#shot img,#shot video{min-height:0;flex:0 1 auto;max-width:100%;max-height:calc(100% - 120px);-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;border-radius:2px}
 #shot p{margin:0;text-align:center}#shot div{display:flex;gap:8px}#shot button{min-height:48px;padding:0 20px;border-radius:4px;background:var(--sea2)}#shot #shotS{background:var(--curb);color:var(--sea)}
-@media(orientation:landscape) and (max-height:460px){#shot{display:grid;grid-template-columns:auto auto;grid-template-rows:1fr auto auto 1fr;column-gap:24px;justify-content:center}#shot img{grid-row:1/5;max-height:calc(100vh - 30px)}#shot p{grid-row:2;text-align:left;max-width:26ch}#shot div{grid-row:3}}
+@media(orientation:landscape) and (max-height:460px){#shot{display:grid;grid-template-columns:auto auto;grid-template-rows:1fr auto auto 1fr;column-gap:24px;justify-content:center}#shot img,#shot video{grid-row:1/5;max-height:calc(100vh - 30px)}#shot p{grid-row:2;text-align:left;max-width:26ch}#shot div{grid-row:3}}
 .rank{padding:2px 0 10px}.rank b{font:400 34px/1.05 var(--sten);display:block;color:var(--curb)}.rank span{display:block;margin-top:4px}.rank>i{display:block;height:8px;background:#ffffff26;margin:10px 0;max-width:520px}.rank i i{display:block;height:100%;background:var(--curb)}
 .rw em{text-align:right;flex:none}
 .cov{display:flex;gap:10px;flex-wrap:wrap}.cov img{width:104px;height:130px;display:block;border-radius:2px}
@@ -184,7 +184,7 @@ input[type=range]{width:170px;height:44px;accent-color:var(--curb)}
 <section id="rep" hidden aria-label="Replay controls"><input type="range" id="scrub" min="0" max="1" step="0.001" aria-label="Replay position"><div><button id="rPlay" aria-pressed="true">Play</button><button id="rSlow" aria-pressed="false">Slow motion</button><button id="rCam">Camera: follow</button><button id="rPic">Make a cover</button><button id="rClip">Save clip</button><button id="rHide">Hide controls</button><button class="x" id="rExit">Done</button></div></section>
 <section id="edit" hidden aria-label="Park builder"><div id="eTop"><span id="eCount"></span><button data-e="done">Skate it</button></div><div id="eMsg" role="status"></div><div id="eBot"><div id="pal"></div><div id="eAct"><button data-e="turnb" aria-label="Turn left">Turn left</button><button data-e="turn">Turn right</button><button data-e="undo">Undo</button><button data-e="del" id="eDel">Delete</button><button data-e="add" class="p">Place</button></div></div></section>
 <section id="load" hidden role="status"><b></b><span>Driving over</span></section>
-<section id="shot" hidden aria-label="Cover"><img id="shotI" alt="Your magazine cover"><p id="shotM"></p><div><button id="shotS">Save or share</button><button id="shotX">Close</button></div></section>
+<section id="shot" hidden aria-label="Cover"><img id="shotI" alt="Your magazine cover"><video id="shotV" hidden playsinline muted loop controls></video><p id="shotM"></p><div><button id="shotS">Save or share</button><button id="shotX">Close</button></div></section>
 <section id="err" hidden><h2></h2><p></p></section>
 <script type="module" src="src/main.js"></script>
 </body>
