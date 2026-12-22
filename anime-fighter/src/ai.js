@@ -94,9 +94,7 @@ function think(m, side, ai) {
   let habit = null; for (const k in ai.habit) { const h = ai.habit[k]; while (h.t.length && m.frame - h.t[0] > (h.mv.kind === 'grab' ? 1500 : 600)) h.t.shift(); if (h.t.length >= (h.mv.kind === 'rising' || h.mv.kind === 'grab' ? 2 : 5) && h.mv.kind !== 'counter' && (!habit || h.t.length > habit.t.length)) habit = h; }
 
   const lows = ai.jabs.filter(j => j[1]).length; const masher = ai.jabs.length >= 5;
-  let wary = habit ? Math.min(0.97, c.expect * habit.t.length / (habit.mv.kind === 'grab' ? 1.6 : 3)) : 0;
-  // A grappler holding enough meter for the EX clamp is a threat even before it becomes a habit
-  if (!habit && opp.moves.ES.kind === 'grab' && opp.meter >= EX_COST && (ai.habit.grab || c.expect > 0.8)) { habit = { mv: opp.moves.ES, t: [] }; wary = c.expect * 0.75; }
+  const wary = habit ? Math.min(0.97, c.expect * habit.t.length / (habit.mv.kind === 'grab' ? 1.6 : 3)) : 0;
 
   // Track the opponent's projectile spam
   for (const p of m.projectiles) if (p.owner !== side && p.age === 1) ai.projTimes.push(m.frame);
