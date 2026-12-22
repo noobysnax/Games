@@ -17,6 +17,9 @@ export const BOTS = {
   repeat: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left'; return Math.abs(o.x - f.x) > 110 ? I({ [tw]: true }) : I({ down: true, special: n % 6 < 2 }); },
   grab: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left'; return Math.abs(o.x - f.x) > 140 ? I({ [tw]: true }) : I({ special: n % 6 < 2 }); },
   low: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left'; return Math.abs(o.x - f.x) > 95 ? I({ [tw]: true }) : I({ down: true, light: n % 6 < 2 }); },
+  // taps light from the very edge of its range, standing and crouching
+  tip: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left'; return Math.abs(o.x - f.x) > 122 ? I({ [tw]: true }) : I({ light: n % 5 < 2 }); },
+  tipLow: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left'; return Math.abs(o.x - f.x) > 135 ? I({ [tw]: true }) : I({ down: true, light: n % 5 < 2 }); },
   dive: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left'; return I({ [tw]: Math.abs(o.x - f.x) > 60, up: n % 36 < 3, special: f.y > 60 && n % 4 < 2 }); },
   jabEX: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left'; return I({ [tw]: Math.abs(o.x - f.x) > 95, light: n % 6 < 2, super: f.meter >= 35 && n % 5 < 2 }); },
   jumper: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left'; return I({ [tw]: true, up: n % 40 < 3, heavy: n % 40 > 22 && n % 40 < 25, light: n % 40 > 32 && n % 4 < 2 }); },

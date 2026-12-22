@@ -7,7 +7,7 @@ export class Camera {
   shot(c, yaw, pitch, h, fov, roll = 0) { const t = Math.tan(fov * Math.PI / 360); const d = Math.max(h / (2 * t), h * 0.62 / (2 * t * this.asp)); return { at: c, eye: [c[0] + Math.sin(yaw) * Math.cos(pitch) * d, Math.max(0.15, c[1] + Math.sin(pitch) * d), c[2] + Math.cos(yaw) * Math.cos(pitch) * d], fov, roll }; }
   fight(m, dt) {
     const [a, b] = m.p; const x0 = a.x / 100 - 8, x1 = b.x / 100 - 8; const sep = Math.abs(x1 - x0), apex = f => f.y + (f.y > 0 && f.vy > 0 ? f.vy * f.vy / 1.7 : 0), top = Math.max(apex(a), apex(b)) / 100, T = this.touch; const fov = 30, t = Math.tan(fov * Math.PI / 360);
-    const half = Math.max(this.asp < 1 ? 1.75 : 2.5, this.asp >= 1 && T ? sep * 0.64 + 1.7 : sep / 2 + (this.asp < 1 ? 0.95 : 1.4)); const d = Math.max(half / (t * this.asp), this.asp < 1 ? 5.3 + top * 0.8 : 5.3, this.asp < 1 ? 0 : (top + (this.tall || 1.6) + 0.35) / (1.4 * t));
+    const half = Math.max(this.asp < 1 ? 1.75 : 2.5, this.asp >= 1 && T ? sep * 0.66 + 1.7 : sep / 2 + (this.asp < 1 ? 0.95 : 1.4)); const d = Math.max(half / (t * this.asp), this.asp < 1 ? 5.3 + top * 0.8 : 5.3, this.asp < 1 ? 0 : (top + (this.tall || 1.6) + 0.35) / (1.4 * t));
     const k = 1 - Math.exp(-dt * 7); const mid = clamp((x0 + x1) / 2, -7.6 + Math.min(half, 5) - (T ? 0.8 : 0), 7.6 - Math.min(half, 5) + (T ? 1.5 : 0)); this.fx += (mid - this.fx) * k; this.fd += (d - this.fd) * (1 - Math.exp(-dt * (d > this.fd ? 12 : 3)));
     const vis = this.fd * t; const ay = this.asp < 1 ? Math.max(1.0, vis * 0.72) + top * 0.35 : Math.max(1.0, vis * 0.74); return { at: [this.fx, ay, 0], eye: [this.fx * 0.94, ay + 0.12, this.fd], fov, roll: 0 };
   }

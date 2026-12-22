@@ -246,6 +246,9 @@ function view(m, dt) {
   else if (m.phase === 'talk') { const i = G.view.talk, a = scene.actors[i], x = m.p[i].x / 100 - 8, d = m.p[i].facing, h = (a?.rig.rest[4][1] || 1.5); v.turn = [0.55, 0.55]; v.shot = cam.shot([x + d * (p ? 0.12 : 0.35), h - 0.22, 0], d * 0.25, 0.02, p ? 2.1 : 1.5, 26); v.shotId = 'talk' + i; if (cam.mode !== v.shotId) v.snap = true; v.faces = i ? [undefined, m.p[1].anim % 40 < 20 ? 2 : 0] : [m.p[0].anim % 40 < 20 ? 2 : 0]; if (p) cam.shift = [0, -0.25]; }
   else if (G.screen === 'results') { if (p) cam.shift = [0, -0.42]; else v.offset = 0.75; }
   else if (G.screen === 'title') { cam.shift = p ? [0, -0.5] : [-0.44, 0]; v.cinema = false; v.vig = 0.12; }
+  else if (!p && cam.touch && m.phase === 'fight') { // lift the scene above the buttons, and lower it again for jumps so heads stay clear of the bars
+    const on = m.superFreeze > 0 ? 0 : 1, air = Math.min(1, Math.max(...m.p.map(f => f.y + (f.vy > 0 && f.y > 0 ? f.vy * f.vy / 1.7 : 0))) / 90), e = Math.min(1, dt * 7);
+    G.sx = (G.sx || 0) + (0.1 * on - (G.sx || 0)) * e; G.sy = (G.sy || 0) + (-0.36 * on * (1 - air) - (G.sy || 0)) * e; cam.shift = [G.sx, G.sy]; }
   else if (p) cam.shift = [0, m.superFreeze > 0 || m.phase !== 'fight' ? -0.3 : -0.45];
   return v;
 }

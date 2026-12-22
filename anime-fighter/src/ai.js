@@ -8,7 +8,7 @@ import { emptyInput, STAGE_W, EX_COST, BURST_COST } from './sim.js';
 // tech: chance to break a throw by pressing H in time.
 export const LEVELS = {
   easy:   { expect: 0.06, react: 34, block: 0.2, aggr: 0.36, combo: 0.05, special: 0.05, superUse: 0.3,  antiAir: 0.12, throwP: 0.06, punish: 0.12, idle: 0.7,  guard: 0.05, reversal: 0.03, preBlock: 0.02, tech: 0.05, mix: 0.05, height: 0.2, ex: 0.05, burst: 0.05, perfect: 0, air: 0.1, wake: 0.1 },
-  normal: { expect: 0.72, react: 16, block: 0.55,  aggr: 0.55, combo: 0.5,  special: 0.25, superUse: 0.7,  antiAir: 0.6, throwP: 0.25, punish: 0.68,  idle: 0.12, guard: 0.75, reversal: 0.5,  preBlock: 0.6, tech: 0.4, mix: 0.3, height: 0.92, ex: 0.3, burst: 0.35, perfect: 0.05, air: 0.3, wake: 0.3 },
+  normal: { expect: 0.92, react: 16, block: 0.62,  aggr: 0.55, combo: 0.5,  special: 0.25, superUse: 0.7,  antiAir: 0.6, throwP: 0.25, punish: 0.76,  idle: 0.12, guard: 0.75, reversal: 0.5,  preBlock: 0.6, tech: 0.4, mix: 0.3, height: 0.92, ex: 0.3, burst: 0.35, perfect: 0.05, air: 0.3, wake: 0.3 },
   hard:   { expect: 0.85, react: 10, block: 0.86, aggr: 0.7,  combo: 0.9,  special: 0.35, superUse: 0.95, antiAir: 0.75, throwP: 0.45, punish: 0.9,  idle: 0.03, guard: 0.75, reversal: 0.7,  preBlock: 0.72, tech: 0.7, mix: 0.5, height: 0.85, ex: 0.6, burst: 0.7, perfect: 0.14, air: 0.45, wake: 0.5 },
   boss:   { expect: 0.92, react: 7,  block: 0.92, aggr: 0.8,  combo: 1.0,  special: 0.4,  superUse: 1.0,  antiAir: 0.85, throwP: 0.5,  punish: 0.95, idle: 0.0,  guard: 0.8,  reversal: 0.8,  preBlock: 0.8, tech: 0.8, mix: 0.6, height: 0.92, ex: 0.75, burst: 0.85, perfect: 0.3, air: 0.5, wake: 0.6 },
 };
@@ -38,6 +38,14 @@ function moveReach(mv) {
 
 export function aiInput(m, side, ai) {
   let inp = think(m, side, ai);
+  // Against someone who keeps jabbing, do not swing into the jab: only when it is recovering and this move reaches
+  const fo = m.p[side], op = m.p[1 - side], d0 = Math.abs(op.x - fo.x);
+  if (ai.jabs.length >= 5 && m.phase === 'fight' && ['idle', 'walk', 'crouch'].includes(fo.state) && fo.y <= 0 && op.y <= 0 && d0 < 190 && (inp.light !== inp.heavy || inp.special) && ['idle', 'walk', 'crouch', 'attack'].includes(op.state)) {
+    const mv = inp.special ? fo.moves[inp.down ? 'S2' : 'S'] : inp.heavy ? fo.moves.H : fo.moves[inp.down ? 'CL' : 'L1'];
+    const left = op.state === 'attack' ? op.move.startup + op.move.active + op.move.recovery - op.mf + 3 : 0, reach = mv.box ? mv.box.x + mv.box.w + 30 + (mv.lunge || 0) * 4 : 300;
+    const safe = op.state === 'attack' && op.mf >= op.move.startup + op.move.active - 1 && left >= mv.startup - 1 && d0 <= reach || mv.invuln;
+    if (!safe && m.rng() < ai.cfg.expect) { ai.plan = []; return { ...emptyInput(), block: true, [op.x > fo.x ? 'left' : 'right']: true, down: ai.jabs.filter(j => j[1]).length * 2 > ai.jabs.length }; }
+  }
   // Idle next to someone who keeps jabbing? Keep the guard up instead.
   const f = m.p[side], o = m.p[1 - side];
   if (ai.jabs.length >= 5 && m.phase === 'fight' && ['idle', 'walk'].includes(f.state) && Math.abs(o.x - f.x) < 125 && !Object.values(inp).some(v => v) && (o.state !== 'attack' || o.mf < o.move.startup + o.move.active)) {
@@ -130,9 +138,9 @@ function think(m, side, ai) {
     } else if (pressured && r() < c.reversal) {
       const s2 = f.moves.S2;
       const rr = r();
-      if (masher && f.meter >= EX_COST && f.meter < 100 && r() < c.ex) press('super', s2?.kind === 'rising' ? { down: true } : {}, 16);
+      if (masher && s2?.kind === 'rising' && f.meter >= EX_COST && f.meter < 100 && r() < c.ex) press('super', { down: true }, 16);
       else if (s2 && s2.invuln && s2.kind !== 'counter' && f.cd <= 0 && rr < 0.3) press('special', { down: true }, 14); // invulnerable reversal
-      else if (rr < (masher ? 0.4 : 0.75) && habit?.mv.kind !== 'rising') press('light', {}, 6); // fastest normal beats the next mashed jab
+      else if (rr < (masher ? 0.25 : 0.75) && habit?.mv.kind !== 'rising') press('light', {}, 6); // fastest normal beats the next mashed jab
       else holdBlock(12);
     } else if (r() < c.guard) {
       holdBlock(10 + Math.floor(r() * 12));
@@ -204,12 +212,13 @@ function think(m, side, ai) {
     holdBlock(9);
     return { ...emptyInput(), block: true, [away]: true };
   }
+  if (masher && !ai.plan.length && opp.state === 'attack' && ['L1', 'CL'].includes(opp.move?.id) && f.y <= 0 && dist < 185 && dist > 150 && r() < c.expect) return { ...emptyInput(), [away]: r() < 0.5 };
   // Someone mashing jabs: guard inside their range, swing the longer heavy from outside it, never walk into it
   if (masher && f.y <= 0 && opp.y <= 0 && dist < 175 && ['idle', 'walk', 'crouch', 'dash', 'attack', 'land'].includes(opp.state) && r() < c.expect) {
-    const reach = f.moves.H.box.x + f.moves.H.box.w + (f.moves.H.lunge || 0) * f.moves.H.active + 25;
     const open = opp.state === 'attack' && opp.mf >= opp.move.startup + opp.move.active - 1;
-    if (dist > 108 && dist < reach && r() < 0.5) { press('heavy', {}, 12); return runPlan(); }
-    if (dist <= 108 && open && r() < c.punish * 0.4) { comboString(ai, f, c, r, toward); return runPlan(); }
+    const far = f.moves.L1.box.x + f.moves.L1.box.w + 26, k = r();
+    if (dist <= far && open && k < c.punish * 0.45) { comboString(ai, f, c, r, toward); return runPlan(); }
+    if (dist > 85 && k > 0.93) { push({ up: true, [toward]: true }, 4); push({ [toward]: true }, 15); push({ heavy: true, [toward]: true }, 2); push({ [toward]: true }, 12); comboString(ai, f, c, r, toward); return runPlan(); }
     const g = { block: true, [away]: true, down: lows * 2 > ai.jabs.length && r() < c.height }; push(g, 6); return { ...emptyInput(), ...g };
   }
   // Specials announce themselves (aura flash + name callout on frame 1), so they are read faster than normals.
