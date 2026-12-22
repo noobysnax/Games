@@ -39,7 +39,7 @@ function makeFighter(id, side, boss = false) {
   return {
     id: def.id, def, side, boss, moves: buildMoves(def, { dmgMul: boss ? 1.1 : 1 }),
     maxHp: hp, hp, trailHp: hp,
-    meter: 0, guard: GUARD_MAX, guardT: 0, guardPress: -99, guardPrev: -99, burstUsed: false, armor: 0, wallPending: false, wallUsed: false,
+    meter: 0, guard: GUARD_MAX, guardT: 0, guardPress: -99, guardPrev: -99, burstUsed: false, lag: false, armor: 0, wallPending: false, wallUsed: false,
     x: side === 0 ? STAGE_W / 2 - 170 : STAGE_W / 2 + 170, y: 0, vx: 0, vy: 0,
     facing: side === 0 ? 1 : -1, state: 'idle', timer: 0, move: null, mf: 0,
     hitsDone: 0, lastHit: -99, moveHit: false, moveBlocked: false, airUsed: false,
@@ -74,7 +74,7 @@ function resetRound(m) {
       hp: f.maxHp, trailHp: f.maxHp, x: i === 0 ? STAGE_W / 2 - 170 : STAGE_W / 2 + 170, y: 0, vx: 0, vy: 0,
       facing: i === 0 ? 1 : -1, state: 'idle', timer: 0, move: null, mf: 0, invuln: 0, combo: 0, comboDmg: 0,
       juggles: 0, flash: 0, buf: {}, dashT: 0, cd: 0, blocking: false, crouch: false,
-      guard: GUARD_MAX, guardT: 0, burstUsed: false, armor: 0, wallPending: false, wallUsed: false, airDashed: false, airUsed: false,
+      guard: GUARD_MAX, guardT: 0, burstUsed: false, lag: false, armor: 0, wallPending: false, wallUsed: false, airDashed: false, airUsed: false,
     });
   });
   m.projectiles.length = 0;
@@ -176,13 +176,13 @@ export function hurtBox(f) {
 const overlap = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 
 // 0 = not blocking, 1 = correct guard, 2 = wrong height (only the B button covers that, at a heavy guard-gauge cost)
-function canBlock(f, inp, attackerX, guard) {
-  if (!grounded(f)) return 0;
+function canBlock(f, inp, attackerX, guard, tapped = false) { // tapped: B was pressed and let go inside the perfect-guard window
+  if (!grounded(f) || f.lag) return 0;
   if (!(neutralStates.has(f.state) || f.state === 'blockstun')) return 0;
   const away = attackerX > f.x ? inp.left : inp.right;
-  if (!inp.block && !away) return 0;
+  if (!inp.block && !away && !tapped) return 0;
   const right = guard === 'low' ? inp.down : guard === 'high' ? !inp.down : true;
-  return right ? 1 : inp.block ? 2 : 0;
+  return right ? 1 : inp.block || tapped ? 2 : 0;
 }
 
 // Apply a hit from source (move or projectile data) owned by attacker onto defender.
@@ -209,7 +209,7 @@ function applyHit(m, atk, def, h, inpDef, hx, hy, isProj, hitIdx = 0) {
     emit(m, { type: 'armor', side: def.side, x: hx, y: hy });
     return 'armor';
   }
-  const blocked = canBlock(def, inpDef, atk.x, h.guard);
+  const blocked = canBlock(def, inpDef, atk.x, h.guard, m.frame - def.guardPress <= PERFECT);
   const dir = (def.x >= atk.x ? 1 : -1);
   if (blocked && m.frame - def.guardPress <= PERFECT && !h.super) {
     // Perfect guard: no chip, no guard loss, meter, and the attacker is left open
@@ -242,7 +242,7 @@ function applyHit(m, atk, def, h, inpDef, hx, hy, isProj, hitIdx = 0) {
     return 'block';
   }
   // Punish: first hit on an opponent stuck in recovery (or a whiffed throw) deals bonus damage
-  const punish = def.combo === 0 && (def.state === 'crushed' || def.state === 'stagger' || (def.state === 'attack' && def.move &&
+  const punish = def.combo === 0 && (def.state === 'crushed' || def.state === 'stagger' || def.lag || (def.state === 'attack' && def.move &&
     def.mf >= def.move.startup + def.move.active) || (def.state === 'throw' && def.mf > THROW.startup && def.mf < 100));
   def.combo++;
   const scale = Math.max(0.35, 1 - 0.09 * (def.combo - 1));
@@ -250,7 +250,7 @@ function applyHit(m, atk, def, h, inpDef, hx, hy, isProj, hitIdx = 0) {
   if (punish) { atk.stats.punishes = (atk.stats.punishes || 0) + 1; emit(m, { type: 'punish', side: atk.side, x: hx, y: hy }); }
   def.hp = Math.max(m.training ? 1 : 0, def.hp - dmg);
   def.comboDmg += dmg; def.lastDamage = m.frame;
-  def.flash = 6; def.move = null; def.crouch = false;
+  def.flash = 6; def.move = null; def.crouch = false; def.lag = false;
   atk.stats.hits++; atk.stats.dmg += dmg;
   atk.stats.maxCombo = Math.max(atk.stats.maxCombo, def.combo);
   const surge = f => (f.hp / f.maxHp < 0.25 ? 1.4 : 1); // last-stand: meter builds faster when nearly beaten
@@ -270,7 +270,9 @@ function applyHit(m, atk, def, h, inpDef, hx, hy, isProj, hitIdx = 0) {
     def.y = Math.max(def.y, 1);
     def.vx = dir * Math.max(2, (h.kb || 4) * (h.wall ? 0.75 : 0.45));
   } else {
-    def.state = 'hitstun'; def.timer = h.hitstun || 16;
+    def.state = 'hitstun'; const long = Math.max(0, def.combo - 7);
+    def.timer = Math.round((h.hitstun || 16) * (h.super ? 1 : Math.max(0.3, 1 - 0.12 * long))); // long strings wear off, so nothing loops for ever
+    if (long && nearWall && !isProj && grounded(atk)) atk.vx = -dir * 6;
     def.vx = dir * (h.kb || 4) * 0.7;
   }
   if (h.pull) def.vx = -dir * h.pull;
@@ -435,11 +437,11 @@ function updateFighter(m, f, opp, inp) {
     f.y = 0;
     if (f.vy < 0) f.vy = 0;
     if (wasAir) {
-      if (f.state === 'jump') { f.state = 'land'; f.timer = 4; f.landed = ''; f.airUsed = false; emit(m, { type: 'land', side: f.side, x: f.x }); }
+      if (f.state === 'jump') { f.state = 'land'; f.timer = f.lag ? 17 : 4; f.landed = ''; f.airUsed = false; emit(m, { type: 'land', side: f.side, x: f.x }); }
       else if (f.state === 'attack' && f.move?.air) {
         const dive = f.move.kind === 'dive';
         if (f.move.quake) { m.shake = Math.max(m.shake, 9); emit(m, { type: 'quake', side: f.side, x: f.x }); }
-        f.state = 'land'; f.timer = dive ? f.move.recovery + (f.moveBlocked ? 5 : 0) : 6; f.landed = f.move.id; f.move = null; f.airUsed = false;
+        f.state = 'land'; f.timer = dive ? f.move.recovery + (f.moveBlocked ? 5 : 0) : f.move.kind === 'rising' && !f.moveHit ? 17 : 6; f.lag = f.move.kind === 'rising' && !f.moveHit; f.landed = f.move.id; f.move = null; f.airUsed = false;
         emit(m, { type: 'land', side: f.side, x: f.x });
       }
       else if (f.state === 'ko') { f.vx *= 0.5; emit(m, { type: 'land', side: f.side, x: f.x, heavy: true }); }
@@ -456,7 +458,7 @@ function endCombo(m, f) {
 }
 
 function neutral(m, f, opp, inp, fr) {
-  if (f.state === 'land') { f.timer--; if (f.timer > 0) return; f.state = 'idle'; }
+  if (f.state === 'land') { f.timer--; if (f.timer > 0) return; f.state = 'idle'; f.lag = false; }
   if (grounded(f)) {
     f.airUsed = false; f.airDashed = false;
     if (f.combo) endCombo(m, f);
@@ -570,6 +572,8 @@ function updateAttack(m, f, opp, inp) {
   const extra = f.moveBlocked && !f.moveHit ? (mv.blockPenalty || 0) : 0;
   if (f.mf >= startup + active + recovery + extra) {
     f.state = grounded(f) ? 'idle' : 'jump';
+    if (mv.kind === 'rising' && !f.moveHit && !grounded(f)) { f.lag = true; f.airUsed = true; f.airDashed = true; } // a missed uppercut falls, and lands wide open
+    if (mv.kind === 'rising' && !f.moveHit && grounded(f)) { f.state = 'land'; f.timer = 17; f.lag = true; f.move = null; f.mf = 0; return; }
     f.move = null; f.mf = 0;
     if (grounded(f)) tryAttack(m, f, opp, inp); // buffered follow-up
   }
@@ -665,7 +669,7 @@ export function step(m, inputs) {
   }
   if (m.phase === 'matchEnd') return;
   if (m.phase === 'fight') m.p.forEach((f, i) => updateInputs(m, f, inp[i]));
-  if (m.hitstop > 0) { m.hitstop--; return; }
+  if (m.hitstop > 0) { m.hitstop--; for (const f of m.p) if (f.buf.super !== undefined) f.buf.super++; return; } // a burst pressed during the freeze still counts
   if (m.superFreeze > 0) { m.superFreeze--; return; }
   if (m.slowmo > 0) { m.slowmo--; if (m.slowmo % 3 !== 0) return; }
 

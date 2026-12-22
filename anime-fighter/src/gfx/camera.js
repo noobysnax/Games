@@ -6,13 +6,13 @@ export class Camera {
   // frame a point so that `w` metres fit across the narrower dimension
   shot(c, yaw, pitch, h, fov, roll = 0) { const t = Math.tan(fov * Math.PI / 360); const d = Math.max(h / (2 * t), h * 0.62 / (2 * t * this.asp)); return { at: c, eye: [c[0] + Math.sin(yaw) * Math.cos(pitch) * d, Math.max(0.15, c[1] + Math.sin(pitch) * d), c[2] + Math.cos(yaw) * Math.cos(pitch) * d], fov, roll }; }
   fight(m, dt) {
-    const [a, b] = m.p; const x0 = a.x / 100 - 8, x1 = b.x / 100 - 8; const sep = Math.abs(x1 - x0), top = Math.max(a.y, b.y) / 100; const fov = 30, t = Math.tan(fov * Math.PI / 360);
-    const half = Math.max(this.asp < 1 ? 1.75 : 2.5, sep / 2 + (this.asp < 1 ? 0.95 : 1.4)); const d = Math.max(half / (t * this.asp), 5.3 + top * 0.8);
-    const k = 1 - Math.exp(-dt * 7); const mid = clamp((x0 + x1) / 2, -7.6 + Math.min(half, 5), 7.6 - Math.min(half, 5)); this.fx += (mid - this.fx) * k; this.fd += (d - this.fd) * (1 - Math.exp(-dt * (d > this.fd ? 8 : 3)));
-    const vis = this.fd * t; const ay = Math.max(1.0, vis * 0.72) + top * 0.35; return { at: [this.fx, ay, 0], eye: [this.fx * 0.94, ay + 0.12, this.fd], fov, roll: 0 };
+    const [a, b] = m.p; const x0 = a.x / 100 - 8, x1 = b.x / 100 - 8; const sep = Math.abs(x1 - x0), top = Math.max(a.y, b.y) / 100, T = this.touch; const fov = 30, t = Math.tan(fov * Math.PI / 360);
+    const half = Math.max(this.asp < 1 ? 1.75 : 2.5, sep / 2 + (this.asp < 1 ? 0.95 : T ? 2 : 1.4)); const d = Math.max(half / (t * this.asp), this.asp < 1 ? 5.3 + top * 0.8 : 5.3, this.asp < 1 ? 0 : (top + (this.tall || 1.6) + 0.35) / (1.4 * t));
+    const k = 1 - Math.exp(-dt * 7); const mid = clamp((x0 + x1) / 2, -7.6 + Math.min(half, 5) - (T ? 0.8 : 0), 7.6 - Math.min(half, 5) + (T ? 1.5 : 0)); this.fx += (mid - this.fx) * k; this.fd += (d - this.fd) * (1 - Math.exp(-dt * (d > this.fd ? 12 : 3)));
+    const vis = this.fd * t; const ay = this.asp < 1 ? Math.max(1.0, vis * 0.72) + top * 0.35 : Math.max(1.0, vis * 0.74); return { at: [this.fx, ay, 0], eye: [this.fx * 0.94, ay + 0.12, this.fd], fov, roll: 0 };
   }
   update(m, actors, dt, opt = {}) {
-    this.t += dt; const f = this.fight(m, dt); let s = f, mode = 'fight', cut = false; const A = i => { const c = actors[i]?.pos || [0, 0, 0]; return c; }; const ht = i => (actors[i]?.rig.rest[4][1] || 1.55); const T = m.phaseTimer; const E = opt.cinema !== false;
+    this.t += dt; this.tall = Math.max(...actors.map(a => a.rig.rest[4][1])); const f = this.fight(m, dt); let s = f, mode = 'fight', cut = false; const A = i => { const c = actors[i]?.pos || [0, 0, 0]; return c; }; const ht = i => (actors[i]?.rig.rest[4][1] || 1.55); const T = m.phaseTimer; const E = opt.cinema !== false;
     if (opt.shot) { s = opt.shot; mode = opt.shotId || 'shot'; }
     else if (m.phase === 'intro' && m.round === 1 && E && T > 34) { const i = T > 67 ? 0 : 1; const u = i ? (67 - T) / 33 : (100 - T) / 33; const p = A(i), d = m.p[i].facing; s = this.shot([p[0] + d * 0.12, mix(0.8, ht(i) - 0.12, smooth(u)), 0], d * mix(1.0, 0.45, u), 0.04, mix(1.9, 1.35, smooth(u)), 26, d * 0.06); mode = 'intro' + i; cut = true; }
     else if (m.superFreeze > 0 && E) { const i = m.superBy, p = A(i), d = m.p[i].facing, u = 1 - m.superFreeze / 46; const g = 1 - Math.pow(1 - u, 3); s = this.shot([p[0] + d * 0.1, p[1] + ht(i) - 0.22, 0], d * mix(1.15, 0.35, g), mix(-0.2, 0.02, g), mix(1.9, 1.2, g), 30, this.reduce ? 0 : d * mix(0.24, 0.05, g)); mode = 'super' + i; cut = true; }

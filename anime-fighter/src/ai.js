@@ -7,10 +7,10 @@ import { emptyInput, STAGE_W, EX_COST, BURST_COST } from './sim.js';
 // opponent is in jab range and has been attacking a lot (covers the reaction window being longer than a jab).
 // tech: chance to break a throw by pressing H in time.
 export const LEVELS = {
-  easy:   { react: 34, block: 0.2, aggr: 0.36, combo: 0.05, special: 0.05, superUse: 0.3,  antiAir: 0.12, throwP: 0.06, punish: 0.12, idle: 0.7,  guard: 0.05, reversal: 0.03, preBlock: 0.02, tech: 0.05, mix: 0.05, height: 0.2, ex: 0.05, burst: 0.05, perfect: 0, air: 0.1, wake: 0.1 },
-  normal: { react: 16, block: 0.5,  aggr: 0.55, combo: 0.5,  special: 0.25, superUse: 0.7,  antiAir: 0.45, throwP: 0.25, punish: 0.6,  idle: 0.12, guard: 0.75, reversal: 0.5,  preBlock: 0.6, tech: 0.4, mix: 0.3, height: 0.6, ex: 0.3, burst: 0.35, perfect: 0.05, air: 0.3, wake: 0.3 },
-  hard:   { react: 10, block: 0.78, aggr: 0.7,  combo: 0.9,  special: 0.35, superUse: 0.95, antiAir: 0.75, throwP: 0.45, punish: 0.9,  idle: 0.03, guard: 0.75, reversal: 0.7,  preBlock: 0.6, tech: 0.7, mix: 0.5, height: 0.85, ex: 0.6, burst: 0.7, perfect: 0.14, air: 0.45, wake: 0.5 },
-  boss:   { react: 8,  block: 0.85, aggr: 0.8,  combo: 1.0,  special: 0.4,  superUse: 1.0,  antiAir: 0.85, throwP: 0.5,  punish: 0.95, idle: 0.0,  guard: 0.8,  reversal: 0.8,  preBlock: 0.7, tech: 0.8, mix: 0.6, height: 0.92, ex: 0.75, burst: 0.85, perfect: 0.2, air: 0.5, wake: 0.6 },
+  easy:   { expect: 0.06, react: 34, block: 0.2, aggr: 0.36, combo: 0.05, special: 0.05, superUse: 0.3,  antiAir: 0.12, throwP: 0.06, punish: 0.12, idle: 0.7,  guard: 0.05, reversal: 0.03, preBlock: 0.02, tech: 0.05, mix: 0.05, height: 0.2, ex: 0.05, burst: 0.05, perfect: 0, air: 0.1, wake: 0.1 },
+  normal: { expect: 0.35, react: 16, block: 0.5,  aggr: 0.55, combo: 0.5,  special: 0.25, superUse: 0.7,  antiAir: 0.45, throwP: 0.25, punish: 0.6,  idle: 0.12, guard: 0.75, reversal: 0.5,  preBlock: 0.6, tech: 0.4, mix: 0.3, height: 0.6, ex: 0.3, burst: 0.35, perfect: 0.05, air: 0.3, wake: 0.3 },
+  hard:   { expect: 0.6, react: 10, block: 0.78, aggr: 0.7,  combo: 0.9,  special: 0.35, superUse: 0.95, antiAir: 0.75, throwP: 0.45, punish: 0.9,  idle: 0.03, guard: 0.75, reversal: 0.7,  preBlock: 0.6, tech: 0.7, mix: 0.5, height: 0.85, ex: 0.6, burst: 0.7, perfect: 0.14, air: 0.45, wake: 0.5 },
+  boss:   { expect: 0.7, react: 8,  block: 0.85, aggr: 0.8,  combo: 1.0,  special: 0.4,  superUse: 1.0,  antiAir: 0.85, throwP: 0.5,  punish: 0.95, idle: 0.0,  guard: 0.8,  reversal: 0.8,  preBlock: 0.7, tech: 0.8, mix: 0.6, height: 0.92, ex: 0.75, burst: 0.85, perfect: 0.2, air: 0.5, wake: 0.6 },
 };
 
 // Per-style habits, so opponents feel different to fight
@@ -22,7 +22,7 @@ const STYLE = {
 };
 
 export function createAI(level = 'normal') {
-  return { level, cfg: LEVELS[level] || LEVELS.normal, plan: [], hist: [], think: 0, pressure: [], contacts: [], projTimes: [], lastState: 'idle' };
+  return { level, cfg: LEVELS[level] || LEVELS.normal, plan: [], hist: [], think: 0, pressure: [], contacts: [], projTimes: [], habit: {}, lastState: 'idle' };
 }
 
 function snap(f) {
@@ -72,6 +72,13 @@ function think(m, side, ai) {
   if (o.state === 'attack' && o.mf === 1) ai.pressure.push(m.frame);
   while (ai.pressure.length && m.frame - ai.pressure[0] > 120) ai.pressure.shift();
 
+  // Remember which specials the opponent leans on: seeing the same one twice in ten seconds teaches the CPU to wait for it
+  if (o.state === 'attack' && o.move?.special && !o.move.super && !o.move.proj && o.mf < (ai.seenMf ?? 99)) (ai.habit[o.move.id] ||= { mv: o.move, t: [] }).t.push(m.frame);
+  ai.seenMf = o.state === 'attack' ? o.mf : 99;
+  let habit = null; for (const k in ai.habit) { const h = ai.habit[k]; while (h.t.length && m.frame - h.t[0] > 600) h.t.shift(); if (h.t.length >= (h.mv.kind === 'rising' ? 2 : 5) && h.mv.kind !== 'counter' && (!habit || h.t.length > habit.t.length)) habit = h; }
+
+  const wary = habit ? Math.min(0.97, c.expect * habit.t.length / 3) : 0;
+
   // Track the opponent's projectile spam
   for (const p of m.projectiles) if (p.owner !== side && p.age === 1) ai.projTimes.push(m.frame);
   while (ai.projTimes.length && m.frame - ai.projTimes[0] > 180) ai.projTimes.shift();
@@ -108,13 +115,14 @@ function think(m, side, ai) {
     ai.plan = [];
     const pressured = ai.contacts.length >= 2;
     const oRec = opp.state === 'attack' && opp.move && opp.mf >= opp.move.startup + opp.move.active;
-    if (prev === 'blockstun' && oRec && r() < c.punish) {
-      comboString(ai, f, c, r, toward); // blocked something unsafe: punish it
+    const left = oRec ? opp.move.startup + opp.move.active + opp.move.recovery - opp.mf : 0;
+    if (prev === 'blockstun' && oRec && left > 6 && r() < (left > 14 ? Math.min(0.97, c.punish * 1.3) : c.punish)) { // blocked something unsafe: punish it
+      const d = Math.abs(opp.x - f.x); if (!punishString(ai, f, c, r, toward, d)) { push({ [toward]: true }, Math.min(12, Math.ceil((d - 95) / 4.2))); comboString(ai, f, c, r, toward); }
     } else if (pressured && r() < c.reversal) {
       const s2 = f.moves.S2;
       const rr = r();
       if (s2 && s2.invuln && f.cd <= 0 && rr < 0.3) press('special', { down: true }, 14); // invulnerable reversal
-      else if (rr < 0.75) press('light', {}, 6); // fastest normal beats the next mashed jab
+      else if (rr < 0.75 && habit?.mv.kind !== 'rising') press('light', {}, 6); // fastest normal beats the next mashed jab
       else holdBlock(12);
     } else if (r() < c.guard) {
       holdBlock(10 + Math.floor(r() * 12));
@@ -141,6 +149,15 @@ function think(m, side, ai) {
     comboString(ai, f, c, r, toward);
     return runPlan();
   }
+  // They missed an uppercut: walk under it and hit them as they land
+  if ((opp.lag || (o.state === 'attack' && o.move?.kind === 'rising' && opp.state === 'attack' && opp.mf > opp.move.startup + opp.move.active)) && f.y <= 0 && ai.riseP === undefined) ai.riseP = r() < Math.min(0.97, c.punish * 1.15);
+  if (!opp.lag && opp.state !== 'attack') ai.riseP = undefined;
+  if (ai.riseP && f.y <= 0) {
+    const d = Math.abs(opp.x - f.x), t2 = opp.x > f.x ? 'right' : 'left';
+    if (d > 92) return { ...emptyInput(), [t2]: true };
+    if (opp.lag && opp.state === 'land') { ai.riseP = undefined; comboString(ai, f, c, r, t2); return runPlan(); }
+    return opp.lag ? emptyInput() : { ...emptyInput(), block: true };
+  }
   // Airborne: dive, air special or a jump-in depending on where the opponent is
   if (f.y > 45 && f.state === 'jump' && !f.airUsed && r() < c.air * 0.09 * st.jump) {
     const js = f.moves.JS;
@@ -164,6 +181,11 @@ function think(m, side, ai) {
   const blockP = Math.min(0.95, c.block + (ai.pressure.length >= 3 ? 0.15 : 0));
   if (dist < 135 && ai.pressure.length >= 2 && f.y <= 0 && r() < c.preBlock * 0.5) {
     holdBlock(8 + Math.floor(r() * 10));
+    return { ...emptyInput(), block: true, [away]: true };
+  }
+  // A move they keep repeating: stand your ground in its range with the guard up, then punish
+  if (habit && f.y <= 0 && opp.y <= 0 && ['idle', 'walk', 'dash', 'crouch', 'getup'].includes(opp.state) && dist < moveReach(habit.mv) + 50 && r() < wary) {
+    holdBlock(9);
     return { ...emptyInput(), block: true, [away]: true };
   }
   // Specials announce themselves (aura flash + name callout on frame 1), so they are read faster than normals.
@@ -216,12 +238,13 @@ function think(m, side, ai) {
 
   // 4) Punish recovery
   const oRecovering = o.state === 'attack' && o.move && o.mf >= o.move.startup + o.move.active;
-  if (oRecovering && dist < 170 && r() < c.punish) {
+  if (oRecovering && o.move.kind !== 'rising' && dist < 170 && r() < c.punish) {
     comboString(ai, f, c, r, toward);
     return emptyInput();
   }
 
   // 5) Neutral game
+  if (habit?.mv.kind === 'rising' && dist < moveReach(habit.mv) + 60 && r() < wary) { if (r() < 0.8) holdBlock(12); else push({ [away]: true }, 10); return emptyInput(); }
   const hasProj = f.moves.S.kind === 'projectile';
   // Zoners step back to their own range; grapplers never do
   if (st.keep > 0 && dist < 260 && dist > 115 && r() < st.keep * 0.4 && f.x > 200 && f.x < STAGE_W - 200) { push({ [away]: true }, 10 + Math.floor(r() * 12)); return emptyInput(); }

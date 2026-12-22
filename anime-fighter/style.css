@@ -68,6 +68,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #toast{position:fixed;z-index:95;left:50%;bottom:max(24px,var(--sab));transform:translateX(-50%);padding:10px 20px;background:var(--paper);color:#241018;font-size:16px;display:none;max-width:90vw;text-align:center}
 
 @media (orientation:landscape){#coach{top:auto;bottom:max(12px,var(--sab));width:min(440px,calc(100vw - 510px))}}
+body.cutin #pauseBtn{visibility:hidden}@media (orientation:landscape){body.touching #superName{padding:0 285px 0 165px;bottom:9%}body.touching #superName b{font-size:clamp(34px,11vh,72px)}}
 /* touch controls */
 #touch{position:fixed;inset:0;z-index:30;display:none;touch-action:none}#touch.show{display:block}#stickZone{position:absolute;left:0;bottom:0;width:44%;height:68%;touch-action:none}#stickBase{position:absolute;left:calc(max(26px,var(--sal)) + 62px*var(--bs));bottom:calc(max(22px,var(--sab)) + 62px*var(--bs));width:calc(124px*var(--bs));height:calc(124px*var(--bs));margin:calc(-62px*var(--bs));border-radius:50%;border:3px solid rgba(248,236,217,.55);background:rgba(20,12,20,.28);opacity:var(--bo);transform:translateY(0)}#stickBase[style*=left]{bottom:auto}#stickKnob{position:absolute;left:50%;top:50%;width:calc(56px*var(--bs));height:calc(56px*var(--bs));margin:calc(-28px*var(--bs));border-radius:50%;background:var(--paper);opacity:.85}
 #btnZone{position:absolute;right:max(14px,var(--sar));bottom:max(14px,var(--sab));width:calc(262px*var(--bs));height:calc(196px*var(--bs))}

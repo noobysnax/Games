@@ -27,6 +27,8 @@ export function createInput(root) {
     stick: { id: null, ox: 0, oy: 0, x: 0, y: 0, lastX: 0, lastT: 0 }, btnEls: {}, onAny: null, two: false, vibrate: true, keys2: new Set(), dash2: 0, pads: [{}, {}], onPadMenu: null,
   };
 
+  // a press shorter than one frame must still count
+  I.tapped = [new Set(), new Set()]; [I.keys, I.keys2].forEach((s, i) => { const add = s.add; s.add = k => { if (I.enabled) I.tapped[i].add(k); return add.call(s, k); }; });
   window.addEventListener('keydown', e => {
     if (I.two && I.enabled) {
       for (let i = 0; i < 2; i++) { const q = KEYS2[i][e.code]; if (!q) continue; e.preventDefault(); if (e.repeat) return; const now = performance.now(); if (q === 'left' || q === 'right') { const t = 'p' + i + q; if (I.lastTap[t] && now - I.lastTap[t] < 230) I[i ? 'dash2' : 'dash'] = q === 'right' ? 1 : -1; I.lastTap[t] = now; } (i ? I.keys2 : I.keys).add(q); }
@@ -67,7 +69,7 @@ export function createInput(root) {
     const down = e => {
       e.preventDefault();
       try { el.setPointerCapture(e.pointerId); } catch (_) {}
-      el.classList.add('down'); I.touch[b.id] = true; I.usingTouch = true;
+      el.classList.add('down'); I.touch[b.id] = true; I.tapped[0].add(b.id); I.usingTouch = true;
       if (I.onAny) I.onAny();
       if (I.vibrate && navigator.vibrate && b.id !== 'block') try { navigator.vibrate(8); } catch (_) {}
     };
@@ -137,7 +139,7 @@ function releaseAll(I) {
 }
 
 export function setControlsVisible(I, v) {
-  I.wrap.classList.toggle('show', v);
+  I.wrap.classList.toggle('show', v); I.tapped.forEach(t => t.clear());
   if (!v) { releaseAll(I); I.stick.id = null; I.stick.x = I.stick.y = 0; }
 }
 
@@ -149,7 +151,8 @@ export function readInput(I) {
   inp.right = k.has('right') || sx > 0.38;
   inp.up = k.has('up') || sy < -0.6 || I.touch.up;
   inp.down = k.has('down') || sy > 0.55;
-  for (const b of ['light', 'heavy', 'special', 'super', 'block']) inp[b] = k.has(b) || I.touch[b];
+  for (const b of ['light', 'heavy', 'special', 'super', 'block']) inp[b] = k.has(b) || I.touch[b] || I.tapped[0].has(b);
+  if (I.tapped[0].has('up')) inp.up = true; I.tapped[0].clear();
   if (inp.left && inp.right) { inp.left = inp.right = false; }
   inp.dash = I.dash; I.dash = 0;
   if (!I.two || I.padCount > 1) mergePad(I, 0, inp);
@@ -157,7 +160,7 @@ export function readInput(I) {
 }
 // second local player: right half of the keyboard, or a gamepad (the only one connected, or the second of two)
 export function readInput2(I) {
-  const inp = emptyInput(); for (const k of I.keys2) inp[k] = true;
+  const inp = emptyInput(); for (const k of I.keys2) inp[k] = true; for (const k of I.tapped[1]) if (k !== 'left' && k !== 'right') inp[k] = true; I.tapped[1].clear();
   if (inp.left && inp.right) inp.left = inp.right = false;
   inp.dash = I.dash2; I.dash2 = 0; mergePad(I, I.padCount > 1 ? 1 : 0, inp); return inp;
 }

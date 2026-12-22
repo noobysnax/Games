@@ -259,12 +259,21 @@ test('a block pressed just before contact is a perfect guard: no damage, attacke
   for (let t = 0; t < 24 && !ok; t++) { const m = ready({}); const l = evs(m, 40, i => ({ heavy: i < 2 }), i => ({ block: i >= t && i < t + 4 })); if (has(l, 'perfect')) { ok = true; assert.equal(m.p[1].hp, m.p[1].maxHp); } }
   assert.ok(ok, 'some timing gives a perfect guard');
 });
+test('a one-frame tap of block counts for the whole perfect-guard window', () => {
+  let n = 0; for (let t = 0; t < 24; t++) { const m = ready({}); if (has(evs(m, 40, i => ({ heavy: i < 2 }), i => ({ block: i === t })), 'perfect')) n++; } assert.ok(n >= 6 && n <= 8, `${n} frames of leeway`);
+});
 test('EX special spends a third of the meter and out-damages the normal special', () => {
   const dmg = ex => { const m = ready({}); m.p[0].meter = 60; const l = evs(m, 90, i => (ex ? { super: i < 2 } : { special: i < 2 })); return [m.p[1].maxHp - m.p[1].hp, m.p[0].meter, has(l, 'ex', 0)]; };
   const [a, , ea] = dmg(false), [b, mb, eb] = dmg(true); assert.ok(!ea && eb); assert.ok(b > a, `${b} vs ${a}`); assert.ok(mb < 60, `meter ${mb}`);
 });
 test('burst escapes hitstun once per round and costs half the meter', () => {
   const m = ready({}); m.p[1].meter = 90; const l = evs(m, 60, i => ({ light: i % 8 < 2 }), i => ({ super: i > 14 && i < 20 })); assert.ok(has(l, 'burst', 1)); assert.ok(m.p[1].burstUsed); assert.ok(m.p[1].meter < 60);
+});
+test('burst pressed during a heavy hit freeze still comes out', () => {
+  for (let d = 0; d < 6; d++) { const m = ready({}); m.p[1].meter = 90; let hit = -1; const l = evs(m, 60, i => ({ heavy: i < 2 }), i => { if (hit < 0 && m.p[1].hp < m.p[1].maxHp) hit = i; return { super: hit >= 0 && i === hit + d }; }); assert.ok(has(l, 'burst', 1), `pressed ${d} frames after the hit`); }
+});
+test('no light-attack loop holds a cornered opponent for ever', () => {
+  for (const d of ROSTER) for (const down of [false, true]) for (const gap of [9, 12, 15, 18, 21]) { const m = createMatch({ p1: d.id, p2: 'orrel' }); toFight(m); m.p[0].x = 1450; m.p[1].x = 1540; const l = evs(m, 1200, i => ({ right: !down, down, light: i % gap < 2 }), { block: true }); const top = Math.max(0, ...l.filter(e => e.type === 'hit' && e.side === 1).map(e => e.combo)); assert.ok(top <= 16, `${d.id} ${down} every ${gap}: ${top} hits`); }
 });
 test('air dash moves a jumping fighter without landing', () => {
   const m = ready({}); m.p[0].x = 500; m.p[1].x = 1200; const l = evs(m, 40, i => ({ up: i < 3, dash: i === 14 ? 1 : 0 })); assert.ok(has(l, 'airdash', 0)); assert.ok(m.p[0].x > 600, `x ${m.p[0].x}`);

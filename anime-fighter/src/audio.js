@@ -74,7 +74,7 @@ export const SFX = {
   },
 };
 const SUPER = { juno: { t: 'square', n: [74, 78, 81, 86, 85, 90], d: 0.1, v: 0.055 }, orrel: { t: 'sine', n: [69, 76, 81, 83, 88], d: 0.13, b: 1, v: 0.12 }, bram: { t: 'sawtooth', n: [45, 45, 48, 45, 51, 50], d: 0.11, v: 0.13, lp: 1500 }, vesper: { t: 'triangle', n: [86, 85, 81, 78, 74, 73, 69], d: 0.075, v: 0.14 }, moss: { t: 'triangle', n: [50, 53, 57, 56, 50], d: 0.14, v: 0.2, lp: 1400 }, halla: { t: 'sawtooth', n: [57, 64, 69, 71, 76], d: 0.13, v: 0.09, lp: 2200 }, lumen: { t: 'triangle', n: [72, 75, 71, 74, 70, 73, 84], d: 0.085, v: 0.14, b: 1 }, dune: { t: 'square', n: [74, 75, 78, 79, 81, 82, 86], d: 0.08, v: 0.05 }, gantry: { t: 'square', n: [38, 38, 50, 38, 45, 50], d: 0.1, v: 0.09, lp: 1200 }, ashgar: { t: 'sawtooth', n: [38, 39, 45, 44, 38], d: 0.15, l: 0.4, v: 0.14, lp: 1700 } };
-function duck(v, s) { const g = A.musicBus.gain, t = A.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(v, t + 0.06); g.setValueAtTime(v, t + s); g.linearRampToValueAtTime(1, t + s + 0.5); }
+function duck(v, s) { if (!A.ctx || !A.musicBus) return; const g = A.musicBus.gain, t = A.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(v, t + 0.06); g.setValueAtTime(v, t + s); g.linearRampToValueAtTime(1, t + s + 0.5); }
 
 export function play(name, ...a) { if (!ok()) return; try { SFX[name](...a); } catch (e) { /* never break the game over a sound */ } }
 export function speak(f, kind, pan = 0) { if (!ok()) return; try { voice(f.voice, kind, pan); } catch (e) { /* ignore */ } }

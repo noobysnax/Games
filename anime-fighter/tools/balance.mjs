@@ -12,6 +12,8 @@ export const BOTS = {
   mash: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left'; return I({ [tw]: Math.abs(o.x - f.x) > 100, light: n % 4 < 2, heavy: n % 9 === 0 }); },
   mashAll: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left'; return I({ [tw]: Math.abs(o.x - f.x) > 100, light: n % 4 < 2, heavy: n % 9 === 0, special: n % 23 < 2, super: n % 31 < 2 }); },
   fireball: (m, n) => { const f = m.p[0], o = m.p[1], aw = o.x > f.x ? 'left' : 'right'; return I({ special: n % 20 < 2, [aw]: Math.abs(o.x - f.x) < 260 && n % 20 > 4 }); },
+  // walks in and repeats one special
+  repeat: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left'; return Math.abs(o.x - f.x) > 110 ? I({ [tw]: true }) : I({ down: true, special: n % 6 < 2 }); },
   jumper: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left'; return I({ [tw]: true, up: n % 40 < 3, heavy: n % 40 > 22 && n % 40 < 25, light: n % 40 > 32 && n % 4 < 2 }); },
   // blocks when attacked, punishes, simple combos: a competent beginner
   solid: (m, n) => { const f = m.p[0], o = m.p[1], tw = o.x > f.x ? 'right' : 'left', aw = tw === 'left' ? 'right' : 'left', d = Math.abs(o.x - f.x);
