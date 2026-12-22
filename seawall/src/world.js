@@ -19,15 +19,15 @@ export function buildWorld(B, gfx, tex) {
     frag: `precision highp sampler2DArray; uniform sampler2DArray uAlb, uNrm; varying vec2 vTU; varying vec3 vTi; flat varying float vLa; const float TS[16] = float[16](${TILE.map((t) => t.toFixed(2)).join(',')}); vec4 gAl, gNr; float gWear; ${noiseGLSL}`,
     map: /* glsl */`int li = int(vLa + .5); vec2 tuv = vTU / TS[li]; gAl = texture(uAlb, vec3(tuv, vLa)); gNr = texture(uNrm, vec3(tuv, vLa));
       vec3 al = pow(gAl.rgb, vec3(2.2)); float cd = length(vWP - cameraPosition);
-      if (cd < 14.0 && li != 10) { vec4 d2 = texture(uAlb, vec3(tuv * 3.7 + .37, vLa)); al *= mix(1.0, .72 + .56 * d2.g / max(gAl.g, .12), .45 * smoothstep(14.0, 3.0, cd) * step(vLa, 9.5) * (li == 5 || li == 1 ? 0.0 : 1.0)); }
-      vec2 mw = abs(vWN.y) > .5 ? vWP.xz : vec2(vWP.x + vWP.z, vWP.y * 1.5); float mac = fb(mw * .13) * .6 + fb(mw * .9 + 9.) * .4; al *= .80 + .40 * mac;
+      if (uLite < .5 && cd < 14.0 && li != 10) { vec4 d2 = texture(uAlb, vec3(tuv * 3.7 + .37, vLa)); al *= mix(1.0, .72 + .56 * d2.g / max(gAl.g, .12), .45 * smoothstep(14.0, 3.0, cd) * step(vLa, 9.5) * (li == 5 || li == 1 ? 0.0 : 1.0)); }
+      vec2 mw = abs(vWN.y) > .5 ? vWP.xz : vec2(vWP.x + vWP.z, vWP.y * 1.5); float mac = fbt(mw * .13) * .6 + fbt(mw * .9 + 9.) * .4; al *= .80 + .40 * mac;
       vec2 a0 = swAO(); float grime = smoothstep(.86, .45, a0.x); al *= mix(vec3(1.), vec3(.74, .70, .64), grime * (.5 + .7 * mac));
-      if (li == 9 || li == 11 || li == 12) { float st = smoothstep(.52, .85, vn(vec2((vWP.x + vWP.z) * 1.7, vWP.y * .22))); al *= 1. - .22 * st; }
-      gWear = 0.; if (li == 0 || li == 4) { float w = smoothstep(.60, .78, fb(mw * vec2(1.3, .5) + 3.)); gWear = w; al *= 1. - .10 * w; }
+      if (li == 9 || li == 11 || li == 12) { float st = smoothstep(.52, .85, vnt(vec2((vWP.x + vWP.z) * 1.7, vWP.y * .22))); al *= 1. - .22 * st; }
+      gWear = 0.; if (li == 0 || li == 4) { float w = smoothstep(.60, .78, fbt(mw * vec2(1.3, .5) + 3.)); gWear = w; al *= 1. - .10 * w; }
       diffuseColor.rgb = al * vTi;`,
     rough: 'float roughnessFactor = clamp(gAl.a - gWear * .18, .05, 1.); float metalnessFactor = (li == 7) ? gNr.a : 0.; float glass = (li >= 10 && li <= 12) ? gNr.a : 0.;',
     normal: /* glsl */`{ vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vTU), s1 = dFdy(vTU); vec3 N = normal, r1 = cross(q1, N), r0 = cross(N, q0); vec3 T = r1 * s0.x + r0 * s1.x, Bt = r1 * s0.y + r0 * s1.y; float im = inversesqrt(max(max(dot(T, T), dot(Bt, Bt)), 1e-20)); vec2 nn = (gNr.xy * 2. - 1.) * smoothstep(60., 8., cd) * (glass > .5 ? .15 : 1.); normal = normalize(T * im * nn.x + Bt * im * nn.y + N * sqrt(max(1. - dot(nn, nn), .05))); diffuseColor.rgb *= mix(1., clamp(gNr.z * 1.35, .5, 1.1), .6); }`,
-    emissive: /* glsl */`if (glass > .5) { vec2 cell = li == 10 ? floor(vTU / vec2(1.5, 3.)) : li == 11 ? floor(vTU / 3.) : floor(vTU / vec2(4., 3.)); float hh = h12(cell + 7.); float on = step(.52, hh); vec3 wc = mix(vec3(1., .62, .30), vec3(1., .86, .64), h12(cell + 31.)); totalEmissiveRadiance += wc * on * (uNight * 1.5 + .05) * (.55 + .45 * vn(vTU * 2.)); }`,
+    emissive: /* glsl */`if (glass > .5) { vec2 cell = li == 10 ? floor(vTU / vec2(1.5, 3.)) : li == 11 ? floor(vTU / 3.) : floor(vTU / vec2(4., 3.)); float hh = h12(cell + 7.); float on = step(.52, hh); vec3 wc = mix(vec3(1., .62, .30), vec3(1., .86, .64), h12(cell + 31.)); totalEmissiveRadiance += wc * on * (uNight * 1.5 + .05) * (.55 + .45 * vnt(vTU * 2.)); }`,
   });
   // glass reflects the sky at grazing angles
   const g0 = mat.onBeforeCompile; mat.onBeforeCompile = (s) => { g0(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularColor = mix(material.specularColor, vec3(.16), glass);'); };
@@ -67,7 +67,7 @@ function trees(B, gfx) {
     const o = new THREE.Mesh(g, m); o.layers.set(0); o.layers.enable(3); o.userData.depth = new THREE.MeshBasicMaterial({ map: S.t, alphaTest: 0.42, side: THREE.DoubleSide, colorWrite: false }); o.matrixAutoUpdate = false; gfx.scene.add(o); gfx.foliage.push(o);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tr.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(tr.n, 3));
-  const o = new THREE.Mesh(g, patch(new THREE.MeshStandardMaterial({ color: 0x7a6248, roughness: 0.95 }), { frag: noiseGLSL, map: 'diffuseColor.rgb *= .55 + .7 * vn(vec2(vWP.y * 9., vWP.x + vWP.z)) ;', key: 'trunk' })); o.layers.enable(3); o.userData.depth = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }); o.matrixAutoUpdate = false; gfx.scene.add(o); gfx.foliage.push(o);
+  const o = new THREE.Mesh(g, patch(new THREE.MeshStandardMaterial({ color: 0x7a6248, roughness: 0.95 }), { frag: noiseGLSL, map: 'diffuseColor.rgb *= .55 + .7 * vnt(vec2(vWP.y * 9., vWP.x + vWP.z)) ;', key: 'trunk' })); o.layers.enable(3); o.userData.depth = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }); o.matrixAutoUpdate = false; gfx.scene.add(o); gfx.foliage.push(o);
 }
 
 function lamps(B, gfx) {
@@ -82,22 +82,23 @@ function mergeGeo(list) { const p = [], n = []; for (const [g0, t, r] of list) {
 const fromNets = (r) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(r.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(r.nor, 3)); g.setIndex(r.idx); return g; };
 
 function cars(B, gfx) {
-  const list = B.props.filter((p) => p.kind === 'car'), COL = [0xb8442f, 0x2f6f78, 0xe8e2d4, 0xd9a441, 0x33383d];
+  const all = B.props.filter((p) => p.kind === 'car').sort((a, b) => a.z - b.z), COL = [0xb8442f, 0x2f6f78, 0xe8e2d4, 0xd9a441, 0x33383d];
   const cabin = (x, y, z, e) => { const t = Math.max(0, (y - 0.85) / 0.6), hz = 1.32 - t * 0.5, hx = 0.80 - t * 0.15; return rbox(x, y - 1.05, z - 0.12 - t * 0.04, hx + e, 0.42 + e, hz + e, 0.14); };
   const wheel = (x, y, z, r, w) => { let d = 9; for (const a of [-1.32, 1.34]) d = Math.min(d, Math.max(Math.hypot(y - 0.33, z - a) - r, 0.62 - Math.abs(x) - w)); return d; };
   const body = (x, y, z) => { const nose = 0.06 * Math.pow(Math.abs(z) / 2.1, 4); let d = rbox(x, y - 0.58 - 0.03 * z * -0.4, z, 0.9 - 0.12 * Math.pow(Math.abs(z) / 2.15, 6) - Math.max(0, y - 0.6) * 0.12, 0.30 - nose, 2.12, 0.13); d = smin(d, cabin(x, y, z, 0), 0.12); d = smax(d, -wheel(x, y, z, 0.41, 0.02), 0.03); return d; };
   const glass = (x, y, z) => { let w = 9; const t = Math.max(0, (y - 0.85) / 0.6); w = Math.min(w, rbox(x, y - 1.15, z + 0.42, 2, 0.17, 0.48, 0.05), rbox(x, y - 1.15, z - 0.62, 2, 0.17, 0.44, 0.05), rbox(x, y - 1.15, z - 0.12, 0.60 - t * 0.12, 0.19, 3, 0.05)); return Math.max(cabin(x, y, z, 0.012), w); };
-  const bg = fromNets(nets(body, [-1.05, 0.15, -2.3], [1.05, 1.65, 2.3], 0.062)), gg = fromNets(nets(glass, [-0.95, 0.85, -1.6], [0.95, 1.5, 1.7], 0.05));
+  const bg = fromNets(nets(body, [-1.05, 0.15, -2.3], [1.05, 1.65, 2.3], 0.085)), gg = fromNets(nets(glass, [-0.95, 0.85, -1.6], [0.95, 1.5, 1.7], 0.075));
   const wl = [], hub = []; for (const x of [-0.8, 0.8]) for (const z of [-1.32, 1.34]) { wl.push([new THREE.CylinderGeometry(0.33, 0.33, 0.22, 24), [x, 0.33, z], [0, 0, Math.PI / 2]]); hub.push([new THREE.CylinderGeometry(0.2, 0.21, 0.235, 14), [x, 0.33, z], [0, 0, Math.PI / 2]]); }
   const li = []; for (const x of [-0.62, 0.62]) { li.push([new THREE.BoxGeometry(0.34, 0.1, 0.05), [x, 0.66, -2.09]]); } const tl = []; for (const x of [-0.64, 0.64]) tl.push([new THREE.BoxGeometry(0.32, 0.09, 0.05), [x, 0.68, 2.09]]);
   const parts = [[bg, patch(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.38, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08 }), { key: 'paint' })], [gg, patch(new THREE.MeshStandardMaterial({ color: 0x0a0e11, roughness: 0.06, metalness: 0.6 }), { key: 'plain' })], [mergeGeo(wl), patch(new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.9 }), { key: 'plain' })], [mergeGeo(hub), patch(new THREE.MeshStandardMaterial({ color: 0xb5b8ba, roughness: 0.3, metalness: 0.8 }), { key: 'plain' })], [mergeGeo(li), patch(new THREE.MeshStandardMaterial({ color: 0xf4f0e4, roughness: 0.15 }), { key: 'plain' })], [mergeGeo(tl), patch(new THREE.MeshStandardMaterial({ color: 0x8e1712, roughness: 0.2 }), { key: 'plain' })]];
-  parts.forEach(([g, m], k) => { const o = new THREE.InstancedMesh(g, m, list.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(); list.forEach((c, i) => { q.setFromEuler(new THREE.Euler(-c.pitch, 0, 0)); M.compose(new V3(c.x, c.y, c.z), q, new V3(1, 1, 1)); o.setMatrixAt(i, M); if (!k) o.setColorAt(i, new THREE.Color(COL[c.c])); }); o.frustumCulled = false; if (k < 3) o.layers.enable(1); gfx.scene.add(o); });
+  for (let c = 0; c < all.length; c += 2) { const list = all.slice(c, c + 2); parts.forEach(([g, m], k) => { // in pairs, so cars out of view cost nothing
+    const o = new THREE.InstancedMesh(g, m, list.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(); list.forEach((c, i) => { q.setFromEuler(new THREE.Euler(-c.pitch, 0, 0)); M.compose(new V3(c.x, c.y, c.z), q, new V3(1, 1, 1)); o.setMatrixAt(i, M); if (!k) o.setColorAt(i, new THREE.Color(COL[c.c])); });  if (k < 3) o.layers.enable(1); gfx.scene.add(o); }); }
 }
 
 function sculpture(B, scene) {
   const p = B.props.find((q) => q.kind === 'sculpture'); if (!p) return;
   const f = (x, y, z) => { let d = 9; for (let i = 0; i < 3; i++) { const a = i * 2.094, X = x * Math.cos(a) + z * Math.sin(a), Z = -x * Math.sin(a) + z * Math.cos(a), r = Math.hypot(X - 0.55, y - 1.5 - i * 0.28); d = smin(d, Math.hypot(r - 1.05 - i * 0.12, Z) - 0.13, 0.3); } return d; };
-  const o = new THREE.Mesh(fromNets(nets(f, [-2.3, 0, -2.3], [2.3, 4, 2.3], 0.085)), patch(new THREE.MeshPhysicalMaterial({ color: 0xe0593c, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.15 }), { key: 'paint' })); o.position.set(p.x, p.y + 0.5, p.z); o.layers.enable(1); scene.add(o);
+  const o = new THREE.Mesh(fromNets(nets(f, [-2.3, 0, -2.3], [2.3, 4, 2.3], 0.1)), patch(new THREE.MeshPhysicalMaterial({ color: 0xe0593c, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.15 }), { key: 'paint' })); o.position.set(p.x, p.y + 0.5, p.z); o.layers.enable(1); scene.add(o);
 }
 
 // ---------- paint ----------

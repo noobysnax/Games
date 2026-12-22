@@ -13,6 +13,7 @@ import { Cam } from './camera.js';
 import { Sound } from './audio.js';
 import { Score, Challenges, CHALLENGES } from './game.js';
 import { Fx } from './fx.js';
+import { Pace, LEVELS } from './pace.js';
 import { UI, $ } from './ui.js';
 
 const KEY = 'seawall.v1', DEF = { look: { ...DEFAULT_LOOK }, assist: 'easy', time: 'golden', goofy: false, lefty: false, steer: 1, cam: 1, gfx: 'auto', haptic: true, speedo: false, sound: true, music: 0.45, done: [], best: 0, total: 0, jam: 0, taught: false };
@@ -26,17 +27,17 @@ class App {
   async boot() {
     const bar = (p, t) => { $('play').firstChild.style.width = p * 100 + '%'; $('play').children[1].textContent = t; return wait(); };
     const coarse = matchMedia('(pointer:coarse)').matches, q = this.save.gfx, hi = q === 'high' || q === 'auto' && !coarse, lo = q === 'low';
-    this.tier = { shadow: lo ? 2048 : 4096, ao: lo ? 1024 : 2048, tex: hi ? 1024 : lo ? 256 : 512, msaa: lo ? 2 : 4, dpr: Math.min(devicePixelRatio || 1, hi ? 2 : lo ? 1.25 : 1.9), hq: !lo };
+    this.tier = { shadow: lo ? 2048 : 4096, ao: lo ? 1024 : 2048, tex: hi ? 1024 : lo ? 256 : 512, msaa: hi ? 4 : 2, dpr: Math.min(devicePixelRatio || 1, hi ? 2 : lo ? 1.25 : 1.9), hq: !lo };
     await bar(0.08, 'Pouring concrete'); try { await Promise.race([document.fonts?.load('400 40px "Saira Stencil One"'), new Promise((r) => setTimeout(r, 1500))]); } catch { /* fallback font */ }
     this.B = buildMap(); this.col = new Collider(this.B.V, this.B.N, this.B.S); this.rails = new RailSet(this.B.rails);
     await bar(0.25, 'Painting the walls'); try { this.gfx = new Gfx($('gl'), this.tier); } catch (e) { console.error(e); fail('This browser can’t draw the game', 'Seawall needs WebGL 2. Update your browser or try another one.'); return; }
     $('gl').addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.mode = 'dead'; fail('The graphics were interrupted', 'Reload the page to keep skating. Your progress is saved.'); });
     const tex = paintTextures(this.gfx.r, this.tier.tex); await bar(0.42, 'Planting palms'); this.world = buildWorld(this.B, this.gfx, tex);
-    await bar(0.58, 'Lacing shoes'); this.human = new Human(this.tier.hq); this.board = new Board(); this.gfx.scene.add(this.human.mesh, this.board.root, ...this.human.bones); await bar(0.82, 'Waiting for the light');
+    await bar(0.58, 'Lacing shoes'); this.human = new Human(this.tier.hq, hi); this.board = new Board(); this.gfx.scene.add(this.human.mesh, this.human.shade, this.board.root, ...this.human.bones); await bar(0.82, 'Waiting for the light');
     this.s = new Skater(this.col, this.rails); this.pose = new Pose(); this.rag = new Ragdoll(this.col); this.cam = new Cam(this.gfx.cam, this.col); this.snd = new Sound(); this.fx = new Fx(this.gfx.scene); this.inp = new Input($('gl'));
     this.ch = new Challenges(this.save.done, (c) => this.challengeDone(c)); this.sc = new Score(this.B, (t, d) => this.scoreEvent(t, d)); this.ui = new UI(this);
     this.gfx.bakeAO(this.B.lamps); this.gfx.ready = true; this.apply(); this.buttons(); addEventListener('resize', () => this.resize()); this.resize(); this.s.reset(new V3(-2.2, 0, 71.5), Math.PI); this.s.assist = ASSIST[this.save.assist]; this.titleP = this.s.P.clone();
-    for (let i = 0; i < 60; i++) this.pose.update(this.s, 1 / 30, this.s.outP, this.s.outQ); this.human.pose(this.pose.J, this.pose.H); this.cam.orbitAt(this.titleP, 0, this.port); this.gfx.cam.updateMatrixWorld(); this.gfx.render(this.titleP, 0); await bar(1, 'Skate'); $('play').disabled = false; $('play').firstChild.style.width = 0;
+    for (let i = 0; i < 60; i++) this.pose.update(this.s, 1 / 30, this.s.outP, this.s.outQ); this.human.pose(this.pose.J, this.pose.H); this.cam.orbitAt(this.titleP, 0, this.port); this.gfx.cam.updateMatrixWorld(); this.gfx.warm(this.titleP); this.pace = new Pace((l) => { const [r, lite] = LEVELS[l]; this.gfx.setScale(r); G.uLite.value = lite; if (this.save.lvl !== l) { this.save.lvl = l; this.persist(); } }, q === 'high' || hi ? 0 : clamp(this.save.lvl ?? 1, 0, 4)); await bar(1, 'Skate'); $('play').disabled = false; $('play').firstChild.style.width = 0;
     this.mode = 'title'; $('play').onclick = () => this.begin(); this.last = performance.now(); requestAnimationFrame((t) => this.frame(t));
     document.addEventListener('visibilitychange', () => { if (document.hidden) { if (this.mode === 'play') this.pause(); this.snd.ctx?.suspend(); } else this.snd.ctx?.resume(); }); addEventListener('keydown', (e) => { if (e.code === 'Escape') this.mode === 'play' ? this.pause() : this.mode === 'menu' ? this.resume() : this.mode === 'replay' && this.exitReplay(); if (this.mode === 'play' && e.code === 'KeyR') this.goMarker(); if (e.code === 'Enter' && this.mode === 'title' && e.target.id !== 'play') this.begin(); });
   }
@@ -108,23 +109,15 @@ class App {
   }
 
   overlay() {
-    const x = this.ox, w = innerWidth, h = innerHeight; x.clearRect(0, 0, w, h); if (this.mode !== 'play') return; const t = performance.now() / 1000, I = this.inp; if (I.stick) { const q = I.stick; x.lineWidth = 3; x.strokeStyle = 'rgba(238,246,245,.38)'; x.beginPath(); x.arc(q.cx, q.cy, 54, 0, 7); x.stroke(); const dx = q.x - q.cx, dy = q.y - q.cy, d = Math.hypot(dx, dy), k = d > 54 ? 54 / d : 1; x.fillStyle = 'rgba(238,246,245,.62)'; x.beginPath(); x.arc(q.cx + dx * k, q.cy + dy * k, 22, 0, 7); x.fill(); }
+    const x = this.ox, w = innerWidth, h = innerHeight; const busy = this.mode === 'play' && (this.inp.stick || this.inp.trail.length); if (!busy) { if (this.ovOn !== false) { this.ovOn = false; x.clearRect(0, 0, w, h); $('ov').style.display = 'none'; } return; } if (!this.ovOn) { this.ovOn = true; $('ov').style.display = ''; } x.clearRect(0, 0, w, h); const t = performance.now() / 1000, I = this.inp; if (I.stick) { const q = I.stick; x.lineWidth = 3; x.strokeStyle = 'rgba(238,246,245,.38)'; x.beginPath(); x.arc(q.cx, q.cy, 54, 0, 7); x.stroke(); const dx = q.x - q.cx, dy = q.y - q.cy, d = Math.hypot(dx, dy), k = d > 54 ? 54 / d : 1; x.fillStyle = 'rgba(238,246,245,.62)'; x.beginPath(); x.arc(q.cx + dx * k, q.cy + dy * k, 22, 0, 7); x.fill(); }
     const T = I.trail; while (T.length && t - T[0].t > 0.42) T.shift(); if (T.length > 1) { x.lineCap = 'round'; for (let i = 1; i < T.length; i++) { const a = 1 - (t - T[i].t) / 0.42; x.strokeStyle = `rgba(255,208,52,${a * 0.9})`; x.lineWidth = 3 + 9 * a; x.beginPath(); x.moveTo(T[i - 1].x, T[i - 1].y); x.lineTo(T[i].x, T[i].y); x.stroke(); } } if (I.flick.active && T.length) { const l = T[T.length - 1]; x.strokeStyle = 'rgba(255,208,52,.7)'; x.lineWidth = 3; x.beginPath(); x.arc(l.x, l.y, 30 - 8 * this.s.crouch, 0, 7); x.stroke(); }
-  }
-  adapt(ms) { // hold frame rate by trading resolution, unless resolution is not what is slow (30 fps battery savers)
-    if (this.save.gfx === 'high' || document.hidden) return; this.ft += (ms - this.ft) * 0.12; this.at = (this.at || 0) + ms; this.capT = Math.max(0, (this.capT || 0) - ms); if (this.at < 700) return; this.at = 0; const s = this.gfx.scale, set = (v) => this.gfx.setScale(Math.round(v * 100) / 100);
-    if (this.ft > 19.5 && !this.capT) {
-      if (!this.ref) { this.ref = { ft: this.ft, s }; return; } if (this.ref.s === s) this.ref.ft = this.ft; // let the average settle first
-      if (this.ref.s - s >= 0.25 || s <= 0.5) { if (this.ft > this.ref.ft * 0.9) { set(this.ref.s); this.capT = 20000; this.ref = null; return; } this.ref = { ft: this.ft, s }; }
-      if (s > 0.5) set(Math.max(0.5, s - (this.ft > 27 ? 0.15 : 0.1))); this.up = 0;
-    } else { this.ref = null; if (this.ft < 17.3 && s < 1 && (this.up = (this.up || 0) + 1) > 8) { set(Math.min(1, s + 0.05)); this.up = 0; } }
   }
   gearView(dt) { // the skater turns beside the gear list
     this.gt = (this.gt || 0) + dt; const s = this.s, f = this.gv = (this.gv || new V3()).fromArray(this.pose.J, 0), c = this.gfx.cam, a = Math.atan2(s.F.x, s.F.z) + (s.goofy ? 1.5 : -1.5) * s.ts + Math.sin(this.gt * 0.5) * 0.9, d = new V3(Math.sin(a), 0.06, Math.cos(a)), h = this.gh = this.gh || { t: 0, p: new V3(), n: new V3(), f: new V3() }; f.y -= 0.05; let D = this.port ? 5.2 : 4; if (this.col.ray(f.x, f.y, f.z, d.x, d.y, d.z, D + 0.2, h)) D = Math.max(1.2, h.t - 0.2);
     c.position.copy(f).addScaledVector(d, D); c.up.set(0, 1, 0); c.fov = this.port ? 60 : 40; c.lookAt(f); const w = innerWidth, H = innerHeight; c.setViewOffset(w, H, this.port ? 0 : -w * 0.29, this.port ? H * 0.19 : 0, w, H); c.updateProjectionMatrix(); this.human.pose(this.pose.J, this.pose.H); this.gfx.comp.uniforms.uFast.value = 0; this.gfx.render(f, this.t += dt); c.clearViewOffset();
   }
   frame(now) {
-    if (this.mode === 'dead') return; requestAnimationFrame((t) => this.frame(t)); const raw = now - this.last; this.last = now; const dt = this.dtF = clamp(raw / 1000, 0.001, 0.05); this.t += dt; if (this.mode === 'menu') { if (this.ui.tab === 'gear') this.gearView(dt); return; } if (raw < 200) this.adapt(raw);
+    if (this.mode === 'dead') return; requestAnimationFrame((t) => this.frame(t)); const raw = now - this.last; if (this.pace.early(raw)) return; this.last = now; const dt = this.dtF = clamp(this.pace.step(raw) / 1000, 0.001, 0.05); this.t += dt; if (this.mode === 'menu') { if (this.ui.tab === 'gear') this.gearView(dt); return; } if (raw < 200 && this.save.gfx !== 'high' && !document.hidden) this.pace.watch(raw);
     this.tick(dt);
   }
   tick(dt) {

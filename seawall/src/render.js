@@ -91,7 +91,7 @@ export class Gfx {
 
   makePost() {
     const o = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false }; this.bl = []; for (let i = 0; i < 5; i++) this.bl.push(new THREE.WebGLRenderTarget(4, 4, o));
-    this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: this.tier.msaa });
+    this.rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, samples: this.tier.msaa }); if (this.r.extensions.has('EXT_color_buffer_float')) { const slim = (t) => { t.internalFormat = 'R11F_G11F_B10F'; t.format = THREE.RGBFormat; }; slim(this.rt.texture); this.bl.forEach((b) => slim(b.texture)); } // half the memory traffic
     this.dn = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 } }, vertexShader: FV, fragmentShader: 'varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float first; vec3 s(vec2 o){ return min(texture2D(t, vUv + o * px).rgb, vec3(24.)); } void main(){ vec3 c = s(vec2(0)) * 4. + s(vec2(-1,-1)) + s(vec2(1,-1)) + s(vec2(-1,1)) + s(vec2(1,1)); c /= 8.; if (first > .5) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(.85, 2.6, l); } gl_FragColor = vec4(c, 1.); }' });
     this.up = new THREE.ShaderMaterial({ transparent: true, blending: THREE.AdditiveBlending, uniforms: { t: { value: null }, px: { value: new THREE.Vector2() } }, vertexShader: FV, fragmentShader: 'varying vec2 vUv; uniform sampler2D t; uniform vec2 px; vec3 s(vec2 o){ return texture2D(t, vUv + o * px).rgb; } void main(){ gl_FragColor = vec4((s(vec2(-2,0)) + s(vec2(2,0)) + s(vec2(0,-2)) + s(vec2(0,2)) + 2. * (s(vec2(-1,1)) + s(vec2(1,1)) + s(vec2(1,-1)) + s(vec2(-1,-1)))) / 12., 1.); }' });
     this.comp = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, b: { value: null }, uExp: { value: 1 }, uT: { value: 0 }, px: { value: new THREE.Vector2() }, uFast: { value: 0 }, uFade: { value: 0 }, uAsp: { value: 1 }, uGrey: { value: 0 } }, vertexShader: FV, fragmentShader: /* glsl */`
@@ -105,8 +105,10 @@ export class Gfx {
   }
   resize(w, h, dpr) { this.w = w; this.h = h; this.dpr = dpr; this.r.setPixelRatio(1); this.r.setSize(Math.round(w * dpr), Math.round(h * dpr), false); this.setScale(this.scale); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
   setScale(s) { this.scale = s; const W = Math.max(8, Math.round(this.w * this.dpr * s)), H = Math.max(8, Math.round(this.h * this.dpr * s)); this.rt.setSize(W, H); this.bl.forEach((b, i) => b.setSize(Math.max(2, W >> (i + 2)), Math.max(2, H >> (i + 2)))); this.comp.uniforms.px.value.set(1 / W, 1 / H); this.comp.uniforms.uAsp.value = W / H; }
+  // draw everything once, in view or not, so nothing has to load or compile mid-ride
+  warm(focus) { const off = []; this.scene.traverse((o) => { if (o.isMesh || o.isPoints) { if (o.frustumCulled) { off.push(o); o.frustumCulled = false; } } }); this.render(focus, 0); for (const o of off) o.frustumCulled = true; }
   render(focus, t) {
-    G.uTime.value = t; this.comp.uniforms.uT.value = t % 10; const r = this.r; r.info.reset(); this.dynShadow(focus); this.cam.layers.enableAll();
+    G.uTime.value = t; this.comp.uniforms.uT.value = t % 10; const r = this.r; r.info.reset(); this.dynShadow(focus); this.cam.layers.set(0);
     r.setRenderTarget(this.rt); r.render(this.scene, this.cam); r.setRenderTarget(null);
     let src = this.rt; r.autoClear = false; for (let i = 0; i < this.bl.length; i++) { this.dn.uniforms.t.value = src.texture; this.dn.uniforms.px.value.set(1 / src.width, 1 / src.height); this.dn.uniforms.first.value = i ? 0 : 1; this.full(this.dn, this.bl[i]); src = this.bl[i]; }
     for (let i = this.bl.length - 1; i > 0; i--) { this.up.uniforms.t.value = this.bl[i].texture; this.up.uniforms.px.value.set(1 / this.bl[i].width, 1 / this.bl[i].height); this.full(this.up, this.bl[i - 1]); }

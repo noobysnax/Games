@@ -6,19 +6,20 @@ export const G = {
   uSS: { value: null }, uSM: { value: new THREE.Matrix4() }, uDS: { value: null }, uDM: { value: new THREE.Matrix4() }, uSTexel: { value: 1 / 4096 },
   uAO: { value: null }, uAORect: { value: new THREE.Vector4(-92, -172, 1 / 188, 1 / 254) },
   uFogC: { value: new THREE.Color() }, uFogS: { value: new THREE.Color() }, uFogD: { value: 0.004 }, uSunD: { value: new THREE.Vector3(0, 1, 0) },
-  uLampC: { value: new THREE.Color() }, uTime: { value: 0 }, uNight: { value: 0 }, uBounce: { value: new THREE.Color() },
+  uLampC: { value: new THREE.Color() }, uTime: { value: 0 }, uNight: { value: 0 }, uLite: { value: 0 }, uNoise: { value: null }, uBounce: { value: new THREE.Color() },
 };
+{ const n = new Uint8Array(65536); let k = 90210; for (let i = 0; i < n.length; i++) n[i] = (k = k * 16807 % 2147483647) >> 8; const t = G.uNoise.value = new THREE.DataTexture(n, 256, 256, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
 const PARS = /* glsl */`
 uniform highp sampler2DShadow uSS; uniform highp sampler2DShadow uDS; uniform mat4 uSM; uniform mat4 uDM; uniform float uSTexel;
-uniform sampler2D uAO; uniform vec4 uAORect; uniform vec3 uFogC, uFogS, uSunD, uLampC, uBounce; uniform float uFogD, uTime, uNight;
+uniform sampler2D uAO; uniform vec4 uAORect; uniform vec3 uFogC, uFogS, uSunD, uLampC, uBounce; uniform float uFogD, uTime, uNight, uLite; uniform sampler2D uNoise; vec2 gAO = vec2(-1.0);
 varying vec3 vWP; varying vec3 vWN;
 float swSun(){
   vec3 n = normalize(vWN) * (gl_FrontFacing ? 1.0 : -1.0); float nl = max(dot(n, uSunD), 0.0);
-  vec4 s = uSM * vec4(vWP + n * (0.035 + 0.09 * (1.0 - nl)), 1.0); float lit = 1.0;
+  if (nl <= 0.0) return 0.0; vec4 s = uSM * vec4(vWP + n * (0.035 + 0.09 * (1.0 - nl)), 1.0); float lit = 1.0;
   if (s.x > 0.0 && s.x < 1.0 && s.y > 0.0 && s.y < 1.0 && s.z < 1.0) {
     vec2 o = vec2(uSTexel * 1.1); float z = s.z - 0.00025;
-    lit = texture(uSS, vec3(s.xy, z)) * 2.0 + texture(uSS, vec3(s.xy + vec2(o.x, o.y * .4), z)) + texture(uSS, vec3(s.xy + vec2(-o.x * .4, o.y), z)) + texture(uSS, vec3(s.xy + vec2(-o.x, -o.y * .4), z)) + texture(uSS, vec3(s.xy + vec2(o.x * .4, -o.y), z));
-    lit /= 6.0;
+    lit = texture(uSS, vec3(s.xy, z)); if (uLite < 0.5) { lit = lit * 2.0 + texture(uSS, vec3(s.xy + vec2(o.x, o.y * .4), z)) + texture(uSS, vec3(s.xy + vec2(-o.x * .4, o.y), z)) + texture(uSS, vec3(s.xy + vec2(-o.x, -o.y * .4), z)) + texture(uSS, vec3(s.xy + vec2(o.x * .4, -o.y), z));
+    lit /= 6.0; }
   }
   #ifndef NO_DYN
   vec4 d = uDM * vec4(vWP + n * 0.012, 1.0);
@@ -29,11 +30,15 @@ float swSun(){
   #endif
   return lit;
 }
-vec2 swAO(){ // x: ambient visibility, y: lamp light
+vec2 swAO0(){ // x: ambient visibility, y: lamp light
   vec3 n = normalize(vWN); vec2 uv = (vWP.xz + n.xz * 0.3 - uAORect.xy) * uAORect.zw; if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec2(1.0, 0.0);
   vec3 a = texture2D(uAO, uv).rgb; float up = vWP.y - a.r; float ao = mix(a.g * mix(0.62, 1.0, clamp(n.y, 0.0, 1.0)), 1.0, smoothstep(0.02, 2.4, up)); ao = mix(ao, 0.42, smoothstep(0.25, 1.0, -up) * step(up, -0.25));
   return vec2(ao, a.b * (0.35 + 0.65 * max(n.y, 0.0)) * smoothstep(6.0, 0.0, up) * smoothstep(-1.2, -0.2, up));
 }
+vec2 swAO(){ if (gAO.x < 0.0) gAO = swAO0(); return gAO; }
+// the same value noise as below, read from a small texture
+float vnt(vec2 p){ vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return texture2D(uNoise, (i + f + 0.5) / 256.0).r; }
+float fbt(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 4; i++) { s += a * vnt(p); p = p * 2.03 + 17.1; a *= .5; } return s; }
 vec3 swFog(vec3 c){
   vec3 v = vWP - cameraPosition; float d = length(v); v /= d; float f = 1.0 - exp(-pow(d * uFogD, 1.35)); f *= mix(1.0, 0.55, clamp(v.y * 3.0, 0.0, 1.0));
   float s = pow(max(dot(v, uSunD), 0.0), 6.0); return mix(c, mix(uFogC, uFogS, s), f);

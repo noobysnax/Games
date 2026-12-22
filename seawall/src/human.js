@@ -84,16 +84,19 @@ export const LOOKS = {
 export const DEFAULT_LOOK = { top: 0, pants: 0, shoes: 0, hat: 0, skin: 1, hair: 1, deck: 0, wheels: 0 };
 
 export class Human {
-  constructor(hq) {
-    const k = hq ? 1 : 1.3, A = { p: [], n: [], part: [], i: [], w: [], idx: [] }; this.groups = {};
-    const add = (name, f, lo, hi, res, part, mask) => { const r = nets(f, lo, hi, res * k), b = A.p.length / 3, s0 = A.idx.length; for (const v of r.pos) A.p.push(v); for (const v of r.nor) A.n.push(v); for (let i = 0; i < r.pos.length; i += 3) { A.part.push(part); skinWeights(r.pos[i], r.pos[i + 1], r.pos[i + 2], masks[mask], A); } for (const v of r.idx) A.idx.push(v + b); this.groups[name] = [s0, A.idx.length - s0]; };
+  build(k) {
+    const groups = {}, A = { p: [], n: [], part: [], i: [], w: [], idx: [] };
+    const add = (name, f, lo, hi, res, part, mask) => { const r = nets(f, lo, hi, res * k), b = A.p.length / 3, s0 = A.idx.length; for (const v of r.pos) A.p.push(v); for (const v of r.nor) A.n.push(v); for (let i = 0; i < r.pos.length; i += 3) { A.part.push(part); skinWeights(r.pos[i], r.pos[i + 1], r.pos[i + 2], masks[mask], A); } for (const v of r.idx) A.idx.push(v + b); groups[name] = [s0, A.idx.length - s0]; };
     add('top', top, [-0.66, 0.86, -0.2], [0.66, 1.58, 0.24], 0.0155, PART.top, 'torso'); add('pants', pants, [-0.27, 0.05, -0.2], [0.27, 1.04, 0.2], 0.0145, PART.pants, 'legs');
     add('sole', sole, [-0.26, -0.02, -0.24], [0.26, 0.06, 0.16], 0.008, PART.sole, 'foot'); add('upper', upper, [-0.26, 0, -0.24], [0.26, 0.16, 0.16], 0.0085, PART.upper, 'foot');
     add('hands', hands, [-0.72, 0.85, -0.1], [0.72, 1.07, 0.08], 0.0072, PART.skin, 'hand'); add('head', head, [-0.12, 1.4, -0.15], [0.12, 1.8, 0.14], 0.0072, PART.skin, 'head');
     const base = A.idx.length; add('beanie', beanie, [-0.13, 1.64, -0.14], [0.13, 1.86, 0.17], 0.0066, PART.hat, 'hat'); add('cap', capHat, [-0.12, 1.66, -0.13], [0.12, 1.83, 0.23], 0.0066, PART.hat, 'hat'); add('helmet', helmet, [-0.14, 1.62, -0.14], [0.14, 1.85, 0.17], 0.0075, PART.hat, 'hat'); add('hair', hair, [-0.13, 1.52, -0.14], [0.13, 1.82, 0.17], 0.0075, PART.hair, 'hat');
-    const g = this.geo = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(A.n, 3)); g.setAttribute('apart', new THREE.Float32BufferAttribute(A.part, 1)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(A.i, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(A.w, 4)); g.setIndex(A.idx); this.base = base;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(A.n, 3)); g.setAttribute('apart', new THREE.Float32BufferAttribute(A.part, 1)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(A.i, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(A.w, 4)); g.setIndex(A.idx); return { g, base, groups, full: new Uint32Array(A.idx) };
+  }
+  constructor(hq, hi) {
+    this.lods = [this.build(hq ? 1.15 : 1.45), this.build(2.3)]; const g = this.lods[0].g; // the second is only for the shadow
     this.pal = Array.from({ length: 7 }, () => new THREE.Color());
-    this.mat = patch(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.9, sheen: 0.5, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.35, 0.33, 0.3) }), { key: 'human', uniforms: { uPal: { value: this.pal } }, vert: 'attribute float apart; varying float vPt; varying vec3 vBP;', vertMain: 'vPt = apart; vBP = position;', frag: `uniform vec3 uPal[7]; varying float vPt; varying vec3 vBP; ${noiseGLSL}`,
+    this.mat = patch(hi ? new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.9, sheen: 0.5, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.35, 0.33, 0.3) }) : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), { key: 'human', uniforms: { uPal: { value: this.pal } }, vert: 'attribute float apart; varying float vPt; varying vec3 vBP;', vertMain: 'vPt = apart; vBP = position;', frag: `uniform vec3 uPal[7]; varying float vPt; varying vec3 vBP; ${noiseGLSL}`,
       map: /* glsl */`int pt = int(vPt + .5); vec3 pc = uPal[pt]; float rg = .92; float cdH = length(vWP - cameraPosition); float near = smoothstep(7., 1.5, cdH);
         if (pt == 0) { pc *= .93 + .1 * vn(vBP.xy * 40.); float rib = step(vBP.y, .955) + step(.50, abs(vBP.x)) * step(abs(vBP.x) * .7 - vBP.y, -.62); pc *= 1. - .16 * near * clamp(rib, 0., 1.) * (.5 + .5 * sin((vBP.x + vBP.z) * 700.)); vec2 lg = vec2(vBP.x, vBP.y - 1.30); if (vBP.z < -.05 && abs(lg.x) < .085 && abs(lg.y) < .026) { float wv = abs(lg.y - .010 * sin(lg.x * 74.)); pc = mix(pc, vec3(.93, .88, .78), smoothstep(.0062, .0038, wv)); } if (vBP.z > .06) { vec2 q = vBP.xy - vec2(0., 1.22); float wv = 1.; for (int i = 0; i < 3; i++) wv = min(wv, abs(q.y + float(i) * .036 - .036 - .013 * sin(q.x * 52. + float(i) * .9))); float pr = smoothstep(.0100, .0080, wv) * smoothstep(.108, .105, abs(q.x)); pc = mix(pc, vec3(.93, .88, .78), pr * .93); } }
         else if (pt == 1) { float tw = sin((vBP.x * 1.2 + vBP.y) * 900.); pc *= .92 + .09 * tw * near + .14 * (vn(vBP.xy * 22.) - .5); pc *= mix(1., 1.18, smoothstep(.10, .0, length(vec2(abs(vBP.x) - .125, (vBP.y - .53) * .6))) * .5); float seam = smoothstep(.003, .001, abs(vBP.z - .002)) * step(.05, abs(vBP.x)); pc *= 1. - .35 * seam * near; }
@@ -103,10 +106,12 @@ export class Human {
         else if (pt == 5) { rg = .9; pc *= .95; } else { rg = .55; pc *= .75 + .5 * vn(vec2(vBP.x * 260., vBP.y * 30.)); }
         diffuseColor.rgb = pc;`, rough: 'float roughnessFactor = rg; float metalnessFactor = 0.;' });
     this.bones = []; const inv = [], bj = new Float32Array(BIND.flat()), bh = new Float32Array(BHINT.flat()); this.inv = inv; for (let i = 0; i < NB; i++) { const b = new THREE.Bone(); b.matrixAutoUpdate = false; b.matrixWorldAutoUpdate = false; this.bones.push(b); inv.push(boneMatrix(i, bj, bh, new THREE.Matrix4()).clone().invert()); }
-    this.mesh = new THREE.SkinnedMesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.bindMode = 'detached'; this.mesh.bind(new THREE.Skeleton(this.bones, inv), new THREE.Matrix4()); this.mesh.matrixAutoUpdate = false; this.mesh.layers.enable(2); this.hat('beanie');
+    this.mesh = new THREE.SkinnedMesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.bindMode = 'detached'; this.mesh.bind(new THREE.Skeleton(this.bones, inv), new THREE.Matrix4()); this.mesh.matrixAutoUpdate = false;
+    const sh = this.shade = new THREE.SkinnedMesh(this.lods[1].g, this.mat); sh.frustumCulled = false; sh.bindMode = 'detached'; sh.bind(this.mesh.skeleton, new THREE.Matrix4()); sh.matrixAutoUpdate = false; sh.layers.set(2); this.hat('beanie');
   }
-  hat(kind) { this.geo.clearGroups(); const R = [[0, this.base]]; if (kind !== 'none') R.push(this.groups[kind]); if (kind === 'none' || kind === 'cap') R.push(this.groups.hair); // draw a compact index for the chosen headwear
-    this.full = this.full || this.geo.index.array.slice(); const out = []; for (const [s, c] of R) for (let i = 0; i < c; i++) out.push(this.full[s + i]); this.geo.setIndex(out); }
+  hat(kind) { // draw a compact index for the chosen headwear
+    for (const { g, base, groups, full } of this.lods) { const R = [[0, base]]; if (kind !== 'none') R.push(groups[kind]); if (kind === 'none' || kind === 'cap') R.push(groups.hair); const out = new Uint32Array(R.reduce((a, r) => a + r[1], 0)); let k = 0; for (const [s, c] of R) { out.set(full.subarray(s, s + c), k); k += c; } g.setIndex(new THREE.BufferAttribute(out, 1)); }
+  }
   look(l) { const P = this.pal, s = (i, h) => P[i].set(h); s(0, LOOKS.top[l.top][1]); s(1, LOOKS.pants[l.pants][1]); s(2, LOOKS.shoes[l.shoes][1]); s(3, LOOKS.shoes[l.shoes][2]); s(4, LOOKS.skin[l.skin][1]); s(5, LOOKS.hat[l.hat][2] || 0); s(6, LOOKS.hair[l.hair][1]); this.hat(LOOKS.hat[l.hat][1]); }
   pose(Jt, H) { for (let i = 0; i < NB; i++) boneMatrix(i, Jt, H, this.bones[i].matrixWorld); }
 }
