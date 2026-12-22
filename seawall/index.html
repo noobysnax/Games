@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Seawall</title>
+<meta name="claude:search" content="Seawall is a 3D street skating game for phones. Players push with the left thumb and flick tricks with the right across a coastal city with a plaza, skatepark, pool, vert ramp, mega ramp and downhill road. Stencil lettering, pool-tile blue and curb yellow over a golden-hour harbour. A skateboarding game with flick controls, grinds, manuals, ragdoll bails, challenges and replays.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0b2b38">
+<style>
+/*FONTS*/
+:root{--sea:#0b2b38;--sea2:#10394a;--tile:#1c86a6;--foam:#eef6f5;--dim:#a9c4ca;--curb:#ffd034;--red:#e4472e;--line:#ffffff24;
+ --sten:"Saira Stencil One","Arial Black",Impact,sans-serif;--ui:"Saira Semi Condensed","Arial Narrow",system-ui,sans-serif;
+ --t:max(12px,env(safe-area-inset-top));--b:max(14px,env(safe-area-inset-bottom));--l:max(14px,env(safe-area-inset-left));--r:max(14px,env(safe-area-inset-right));color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:100%}
+body{background:var(--sea);color:var(--foam);font:500 16px/1.4 var(--ui);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;font-variant-numeric:tabular-nums}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+#ov{pointer-events:none;z-index:4}
+button{font:700 16px/1 var(--ui);color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--curb);outline-offset:2px}
+
+/* title */
+#title{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:space-between;padding:calc(var(--t) + 14px) var(--r) calc(var(--b) + 10px) var(--l);background:linear-gradient(#0b2b38b0,#0b2b3800 34%,#0b2b3800 58%,#0b2b38d0);transition:opacity .45s}
+#title.out{opacity:0;pointer-events:none}
+h1{margin:0;font:400 clamp(66px,23.4vw,190px)/.8 var(--sten);letter-spacing:-.01em;color:var(--foam)}
+#title p{margin:10px 0 0;font-size:18px;max-width:24ch;line-height:1.25;text-shadow:0 1px 10px #0b2b38}
+#go{display:grid;gap:12px}
+.big{background:var(--curb);color:var(--sea);min-height:62px;font:400 30px/1 var(--sten);padding:0 26px;border-radius:4px;text-align:left;position:relative;overflow:hidden}
+.big:active{transform:translateY(2px)}
+.big:disabled{background:#ffffff26;color:var(--foam);cursor:progress}
+.big i{position:absolute;inset:0 auto 0 0;width:0;background:var(--tile);transition:width .2s}
+.big span{position:relative}
+#go small{font-size:14px;color:var(--foam);opacity:.86}
+@media(orientation:landscape){#title{background:linear-gradient(90deg,#0b2b38d8,#0b2b3800 62%)}h1{font-size:min(17vw,40vh)}#go{max-width:350px}}
+
+/* in play */
+#hud{position:fixed;inset:0;z-index:6;pointer-events:none;transition:opacity .25s}
+#hud.off{opacity:0}
+#hud button{pointer-events:auto}
+#tl{position:absolute;top:var(--t);left:var(--l);display:flex;gap:8px}
+#tr{position:absolute;top:var(--t);right:var(--r);display:flex;gap:8px}
+.ic{width:46px;height:46px;border-radius:4px;background:#0b2b3899;display:grid;place-items:center}
+.ic:active{background:var(--tile)}
+.ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#score{position:absolute;top:calc(var(--t) + 1px);left:50%;transform:translateX(-50%);text-align:center;text-shadow:0 1px 8px #0b2b38cc}
+#score b{display:block;font:400 28px/1 var(--sten)}
+#score span{font-size:14px;font-weight:700}
+#line{position:absolute;left:50%;top:calc(var(--t) + 62px);transform:translateX(-50%);width:min(560px,calc(100vw - 28px));text-align:center;text-shadow:0 1px 3px #0b2b38,0 1px 14px #0b2b38cc}
+#names{font-weight:700;font-size:19px;line-height:1.18;text-wrap:balance}
+#pts{font:400 34px/1.1 var(--sten);color:var(--curb)}
+#pts small{font:700 19px/1 var(--ui);color:var(--foam);margin-left:6px}
+#tm{height:4px;width:150px;margin:5px auto 0;background:#ffffff33}
+#tm i{display:block;height:100%;background:var(--curb);transform-origin:left}
+#line.bank #pts{animation:bank .5s}
+#line.lost #names{color:#ffb3a6;text-decoration:line-through}
+#line.lost #pts{color:var(--red)}
+@keyframes bank{30%{transform:scale(1.22)}}
+#note{position:absolute;left:50%;top:32%;transform:translate(-50%,-8px);background:var(--tile);padding:11px 18px 12px;border-radius:4px;opacity:0;transition:opacity .2s,transform .2s;width:max-content;max-width:calc(100vw - 40px)}
+#note.on{opacity:1;transform:translate(-50%,0)}
+#note b{display:block;font:400 23px/1.05 var(--sten)}
+#note span{font-size:15px;line-height:1.25;display:block;margin-top:3px}
+#note.done{background:var(--curb);color:var(--sea)}
+#man{position:absolute;left:50%;bottom:calc(var(--b) + 6px);transform:translateX(-50%);min-width:112px;height:58px;border-radius:4px;background:#0b2b3885;border-bottom:4px solid var(--curb);touch-action:none}
+#man.on{background:var(--curb);color:var(--sea)}
+#bal{position:absolute;left:50%;bottom:calc(var(--b) + 86px);width:180px;height:8px;margin-left:-90px;background:linear-gradient(90deg,var(--red),#ffffff55 28% 72%,var(--red))}
+#bal i{position:absolute;top:-6px;left:50%;width:6px;height:20px;margin-left:-3px;background:var(--foam)}
+#spd{position:absolute;right:var(--r);top:calc(var(--t) + 54px);font-weight:700;font-size:15px;text-shadow:0 1px 6px #0b2b38}
+#slam{position:absolute;left:0;right:0;top:40%;text-align:center;text-shadow:0 2px 14px #0b2b38}
+#slam b{display:block;font:400 44px/1 var(--sten)}
+#slam span{font-weight:700}
+#jam{position:absolute;left:var(--l);top:calc(var(--t) + 54px);font:400 24px/1 var(--sten);color:var(--curb);text-shadow:0 1px 8px #0b2b38}
+
+/* lessons */
+#less{position:absolute;left:var(--l);right:var(--r);bottom:calc(var(--b) + 92px);display:flex;gap:14px;align-items:center;justify-content:space-between;max-width:560px;margin:auto;background:#0b2b38dd;padding:12px 14px;border-radius:4px}
+#less p{margin:0;font-size:18px;line-height:1.25;font-weight:700;flex:1}
+#less button{padding:14px 8px;color:var(--dim)}
+.gl{width:58px;height:58px;flex:none}
+.gl path{fill:none;stroke:var(--curb);stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
+.gl circle{fill:var(--foam)}
+
+/* menu */
+#mbg{position:absolute;inset:0;background:#0b2b38fd;z-index:-1}
+#menu{position:fixed;inset:0;z-index:30;display:flex;flex-direction:column;padding:var(--t) var(--r) 0 var(--l)}
+#menu header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:8px}
+#menu h2{font:400 36px/1 var(--sten);margin:0}
+#res{background:var(--curb);color:var(--sea);padding:0 22px;height:48px;border-radius:4px}
+#tabs{display:flex;overflow-x:auto;gap:2px;margin:0 calc(var(--r)*-1) 0 calc(var(--l)*-1);padding:0 var(--l);scrollbar-width:none;touch-action:pan-x;flex:none}
+#tabs button{padding:15px 13px;color:var(--dim);border-bottom:4px solid transparent;flex:none;font-size:17px}
+#tabs button[aria-selected=true]{color:var(--foam);border-color:var(--curb)}
+#pane{flex:1;overflow-y:auto;touch-action:pan-y;padding:14px 0 calc(var(--b) + 24px);-webkit-overflow-scrolling:touch;border-top:1px solid var(--line);margin-top:-1px}
+#pane h3{font-size:18px;margin:20px 0 6px}#pane h3:first-child{margin-top:0}
+.rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:0 28px}
+.rw{display:flex;gap:14px;align-items:center;text-align:left;padding:12px 0;border-bottom:1px solid var(--line);min-height:60px;width:100%;font:500 16px/1.25 var(--ui)}
+.rw b{display:block;font-size:18px}.rw span{color:var(--dim)}.rw>div{flex:1}
+.rw em{font-style:normal;font-weight:700;color:var(--curb)}
+.tk{width:26px;height:26px;border:2.5px solid #ffffff55;border-radius:3px;flex:none;position:relative}
+.tk.y{background:var(--curb);border-color:var(--curb)}.tk.y::after{content:"";position:absolute;left:7px;top:2px;width:6px;height:12px;border:solid var(--sea);border-width:0 3.5px 3.5px 0;transform:rotate(42deg)}
+.sw{display:flex;flex-wrap:wrap;gap:9px}
+.sw button{width:52px;height:52px;border-radius:4px;border:3px solid #ffffff2b;position:relative;overflow:hidden}
+.sw button.t{width:auto;padding:0 15px}
+.sw button[aria-pressed=true]{border-color:var(--curb)}
+.sw button[aria-pressed=true].t{background:var(--curb);color:var(--sea)}
+.sw button:disabled{opacity:.36;cursor:not-allowed}
+.sw canvas{position:static;width:100%;height:100%}
+.set{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.set span{color:var(--dim);display:block;font-size:15px}
+input[type=range]{width:170px;height:44px;accent-color:var(--curb)}
+
+#menu.gear #mbg{bottom:auto;height:calc(var(--t) + 107px)}
+#menu.gear #pane{margin:34vh calc(var(--r)*-1) 0 calc(var(--l)*-1);padding-left:var(--l);padding-right:var(--r);background:#0b2b38fa;border-top:0}
+@media(orientation:landscape){#menu.gear #mbg{height:auto;bottom:0;right:42%}#menu.gear #pane{margin:-1px 0 0;padding-left:0;width:calc(58vw - var(--l));border-top:1px solid var(--line)}#menu.gear #tabs{width:58vw}}
+
+/* replay */
+#rep{position:fixed;left:0;right:0;bottom:0;z-index:25;padding:12px var(--r) var(--b) var(--l);background:linear-gradient(#0b2b3800,#0b2b38e0 45%);display:grid;gap:8px}
+#rep input{width:100%}
+#rep div{display:flex;gap:8px;flex-wrap:wrap}
+#rep button{background:#0b2b38c0;min-height:46px;padding:0 16px;border-radius:4px}
+#rep button[aria-pressed=true]{background:var(--curb);color:var(--sea)}
+#rep .x{margin-left:auto;background:var(--tile)}
+#err{position:fixed;inset:0;z-index:50;background:var(--sea);display:grid;place-content:center;gap:16px;padding:28px;text-align:center}
+@media(orientation:portrait){#less{bottom:auto;top:calc(var(--t) + 136px);margin:0 auto}}
+@media(max-height:460px){#line{top:calc(var(--t) + 4px)}#score{left:auto;right:calc(var(--r) + 122px);transform:none;text-align:right}#less{bottom:auto;top:var(--t);left:calc(var(--l) + 58px);right:calc(var(--r) + 236px);margin:0;padding:6px 12px;max-width:520px}#less p{font-size:16px}#less .gl{width:44px;height:44px}#hud:has(#less:not([hidden])) #line{top:calc(var(--t) + 66px)}#note,#note.on{top:calc(var(--t) + 58px);left:var(--l);transform:none;max-width:calc(50vw - 100px)}#line{width:min(560px,calc(100vw - 490px))}#slam{top:30%}}
+@media(orientation:landscape){#man{left:auto;right:var(--r);transform:none}.lefty #man{right:auto;left:var(--l)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="gl" tabindex="0" aria-label="Seawall, 3D skating game"></canvas>
+<canvas id="ov" aria-hidden="true"></canvas>
+<div id="hud" class="off">
+  <div id="tl"><button class="ic" id="bMenu" aria-label="Pause and menu"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div>
+  <div id="tr"><button class="ic" id="bMark" aria-label="Go to marker, hold to set marker"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.800-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.200"/></svg></button><button class="ic" id="bRep" aria-label="Replay"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.600-5.900M4 4v4.500h4.500M11 9l4 3-4 3z"/></svg></button></div>
+  <div id="score"><b id="tot">0</b><span id="spot"></span></div>
+  <div id="spd" hidden></div><div id="jam" hidden></div>
+  <div id="line"><div id="names"></div><div id="pts"></div><div id="tm" hidden><i></i></div></div>
+  <div id="note" role="status"><b></b><span></span></div>
+  <div id="slam" hidden><b></b><span></span></div>
+  <div id="bal" hidden><i></i></div>
+  <div id="less" hidden></div>
+  <button id="man">Manual</button>
+</div>
+<section id="title">
+  <div><h1>Seawall</h1><p>Push with your left thumb. Flick with your right.</p></div>
+  <div id="go"><button class="big" id="play" disabled><i></i><span>Loading</span></button><small id="tip">Best with sound on. Turn your phone either way.</small></div>
+</section>
+<section id="menu" hidden aria-label="Menu"><i id="mbg"></i>
+  <header><h2>Paused</h2><button id="res">Keep skating</button></header>
+  <nav id="tabs" role="tablist"></nav><div id="pane"></div>
+</section>
+<section id="rep" hidden aria-label="Replay controls"><input type="range" id="scrub" min="0" max="1" step="0.001" aria-label="Replay position"><div><button id="rPlay" aria-pressed="true">Play</button><button id="rSlow" aria-pressed="false">Slow motion</button><button id="rCam">Camera: follow</button><button id="rHide">Hide controls</button><button class="x" id="rExit">Done</button></div></section>
+<section id="err" hidden><h2></h2><p></p></section>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

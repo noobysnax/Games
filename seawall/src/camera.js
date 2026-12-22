@@ -1,0 +1,28 @@
+// The skate-film camera: low, close and behind, side-on in ramps, never through walls.
+import { Vector3 } from 'three';
+import { newHit } from './collide.js';
+const h = newHit(), t1 = new Vector3(), t2 = new Vector3(), UP = new Vector3(0, 1, 0), clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+export class Cam {
+  constructor(cam, col) { this.c = cam; this.col = col; this.dir = new Vector3(0, 0, 1); this.f = new Vector3(); this.pos = new Vector3(); this.d = 4; this.pipe = 0; this.shake = 0; this.fov = 60; this.roll = 0; this.orbit = 0; this.ht = 1.2; this.dist = 1; this.side = new Vector3(1, 0, 0); }
+  snap(s) { this.dir.copy(s.F).setY(0).normalize().multiplyScalar(s.ts); this.f.copy(s.P).y += 0.95; this.pipe = 0; this.pull = 9; this.first = true; }
+  vertLand(n) { if (!this.pipe) this.quick = 0.7; this.pipe = Math.min(3, this.pipe + 1); this.pipeT = 4.5; this.side.set(-n.z, 0, n.x).normalize(); if (this.side.dot(this.dir) < 0) this.side.negate(); }
+  sideOn(n) { this.pipe = 0; this.vertLand(n); this.dir.copy(this.side); this.pipeT = 40; this.pull = 9; this.first = true; this.quick = 0; }
+  follow(s, P, dt, port) {
+    const V = s.V, vh = Math.hypot(V.x, V.z); this.pipeT = (this.pipeT || 0) - dt; if (this.pipeT < 0 || s.mode === 'ground' && s.U.y > 0.995 && vh > 3 && (this.flatT = (this.flatT || 0) + dt) > 1.5) { this.pipe = 0; } if (s.U.y < 0.98 || s.mode === 'air') this.flatT = 0;
+    if (s.mode === 'air' && s.vert && this.pipe < 1) this.vertLand(s.vertN); let rate = 3.4; if (this.pipe >= 1) { t1.copy(this.side).multiplyScalar(0.95).addScaledVector(t2.set(V.x, 0, V.z), 0.025).normalize(); rate = this.quick > 0 ? 7 : 2.6; this.quick -= dt; }
+    else if (vh > 1.1) { t1.set(V.x, 0, V.z).divideScalar(vh); if (s.U.y < 0.6) t1.lerp(this.dir, 0.6).normalize(); } else { t1.copy(s.F).setY(0).multiplyScalar(s.ts); if (t1.lengthSq() < 0.05) t1.copy(this.dir); t1.normalize(); rate = 1.6; }
+    const lim = rate > 5 ? 6.5 : 3.2, a = Math.atan2(this.dir.x * t1.z - this.dir.z * t1.x, this.dir.dot(t1)), st = clamp(a * (1 - Math.exp(-rate * dt)), -lim * dt, lim * dt), cs = Math.cos(st), sn = Math.sin(st); this.dir.set(this.dir.x * cs - this.dir.z * sn, 0, this.dir.x * sn + this.dir.z * cs).normalize();
+    const big = s.mode === 'air' && s.airTotal > 0.9 ? 1 : 0, ty = P.y + 0.92; const kx = 1 - Math.exp(-17 * dt), ky = 1 - Math.exp(-(s.mode === 'air' && !big ? 6.5 : 12) * dt); this.f.x += (P.x - this.f.x) * kx; this.f.z += (P.z - this.f.z) * kx; this.f.y += (ty - this.f.y) * ky; this.f.y = clamp(this.f.y, ty - 0.45, ty + 0.45); if (this.first) { this.f.set(P.x, ty, P.z); }
+    const pp = Math.min(1, this.pipe); let D = (port ? 4.15 : 3.35) + pp * (port ? 3.2 : 2.6) + big * 0.9 + clamp(vh - 6, 0, 10) * 0.07, H = (port ? 0.75 : 0.42) + pp * 0.7 + big * 0.3 + (s.P.y < -0.4 && s.P.x < -14 ? 1.1 : 0); D *= this.dist; this.D = this.first ? D : this.D + (D - this.D) * (1 - Math.exp(-2.5 * dt)); this.H = this.first ? H : this.H + (H - this.H) * (1 - Math.exp(-2.5 * dt));
+    this.place(this.D, this.H, dt, port); const fv = (port ? 66 : 54) + clamp(s.speed - 4, 0, 12) * (port ? 0.9 : 1.15); this.fov += (fv - this.fov) * (1 - Math.exp(-3 * dt)); if (this.first) this.fov = fv; this.c.fov = this.fov; const rl = s.mode === 'ground' ? clamp((s.turn || 0) * s.speed * 0.0045, -0.05, 0.05) : 0; this.roll += (rl - this.roll) * (1 - Math.exp(-4 * dt)); this.finish(dt, port); this.first = false;
+  }
+  place(D, H, dt) {
+    const f = this.f; t1.copy(this.dir).multiplyScalar(-D).addScaledVector(UP, H); const L = t1.length(); t1.divideScalar(L); let d = L; for (const o of [0, 0.22, -0.22]) { const ox = -this.dir.z * o, oz = this.dir.x * o; if (this.col.ray(f.x + ox, f.y + 0.1, f.z + oz, t1.x, t1.y, t1.z, L + 0.3, h)) d = Math.min(d, Math.max(0.9, h.t - 0.28)); }
+    this.pull = d < this.pull ? this.pull + (d - this.pull) * (1 - Math.exp(-22 * dt)) : this.pull + (d - this.pull) * (1 - Math.exp(-3 * dt)); if (this.first) this.pull = d; this.pos.copy(f).addScaledVector(t1, this.pull); const lift = Math.max(0, 1 - this.pull / L) * 1.1; this.pos.y += lift; if (this.col.ray(this.pos.x, this.pos.y + 0.6, this.pos.z, 0, -1, 0, 0.85, h)) this.pos.y = Math.max(this.pos.y, h.p.y + 0.25);
+  }
+  finish(dt, port) {
+    this.shake = Math.max(0, this.shake - dt * 2.4); const s = this.shake * this.shake * 0.05, t = performance.now() / 1000; this.c.position.copy(this.pos); this.c.position.x += Math.sin(t * 61) * s; this.c.position.y += Math.sin(t * 73 + 1) * s; t2.copy(this.f).addScaledVector(this.dir, 1.2); t2.y += port ? -0.15 : 0.12; this.c.up.set(0, 1, 0); this.c.lookAt(t2); this.c.rotateZ(-this.roll + Math.sin(t * 53) * s * 0.3); this.c.updateProjectionMatrix();
+  }
+  bail(p, dt, port) { const k = 1 - Math.exp(-7 * dt); this.f.lerp(t2.set(p.x, p.y + 0.35, p.z), k); this.orbit += dt * 0.25; const a = dt * 0.22, c = Math.cos(a), s = Math.sin(a); this.dir.set(this.dir.x * c - this.dir.z * s, 0, this.dir.x * s + this.dir.z * c); this.D += (3.6 - this.D) * k * 0.3; this.H += (1.25 - this.H) * k * 0.3; this.place(this.D, this.H, dt, port); this.finish(dt, port); }
+  orbitAt(p, t, port) { const a = t * 0.07 + 2.45, D = port ? 3.6 : 3.3; this.f.set(p.x, p.y + 0.95, p.z); this.dir.set(-Math.cos(a), 0, -Math.sin(a)); this.pos.set(p.x + Math.cos(a) * D, p.y + 0.62 + 0.12 * Math.sin(t * 0.2), p.z + Math.sin(a) * D); if (this.col.ray(this.f.x, this.f.y, this.f.z, Math.cos(a), 0, Math.sin(a), D, h)) this.pos.lerp(this.f, 0.3); this.c.fov = port ? 56 : 42; this.c.position.copy(this.pos); this.c.up.set(0, 1, 0); const o = port ? 0 : -0.95; t2.set(p.x + Math.sin(a) * o, p.y + (port ? 0.62 : 1.0), p.z - Math.cos(a) * o); this.c.lookAt(t2); this.c.updateProjectionMatrix(); }
+}
