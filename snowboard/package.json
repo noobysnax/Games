@@ -1,8 +1,8 @@
 {
   "name": "lanternvale-slopes",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "A voxel snowboarding game: one small mountain with kickers, rails, rollers and banked bends.",
+  "description": "A voxel snowboarding game: eight runs: freeride, tree lines, terrain parks and avalanche chutes.",
   "type": "module",
   "scripts": {
     "dev": "node tools/serve.mjs",

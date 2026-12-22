@@ -1,90 +1,49 @@
-// Headless ride-throughs: a bot follows the piste so we can check the course is rideable and tune the feel.
-import { buildCourse, centerX, FINISH, KICKERS, halfWidth } from '../src/course.js';
-import { Rider, STEP, TUNE } from '../src/physics.js';
+// Headless checks: every map builds, can be ridden, and its headline mechanic works. `npm test`, or `npm test <map id>`.
+import { MAPS } from '../src/maps.js';
+import { buildCourse } from '../src/course.js';
+import { badgeMet } from '../src/score.js';
+import { mergeSaves } from '../src/save.js';
+import { ride } from './bot.mjs';
 
-const course = await buildCourse();
-const fmt = (n, d = 1) => n.toFixed(d);
+const only = process.argv[2], out = [], T0 = Date.now();
+const check = (map, name, ok, info = '') => { out.push(`  ${ok ? 'ok  ' : 'FAIL'} ${map}: ${name}${info !== '' ? `  (${info})` : ''}`); if (!ok) process.exitCode = 1; };
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const slowDown = (v) => ({ act: (r, i) => { if (r.mode === 'ground' && r.speed > v) i.pitch = 0.7; else if (r.mode === 'ground' && r.speed > v - 2) i.pitch = 0; } });
 
-function run(name, policy, { start = 3, maxT = 120, log = true } = {}) {
-  const r = new Rider(course);
-  r.reset(start);
-  const inp = { steer: 0, pitch: 0, roll: 0, jump: false, boost: false, brake: 0, grab: 0 };
-  let t = 0, vmax = 0, airs = [], airStart = null, crashes = 0, rails = [], scores = [], marks = {}, modePrev = 'ground';
-  const speedAt = {};
-  while (t < maxT) {
-    const d = -r.pos.z;
-    // follow the centreline
-    const look = d + 10 + r.speed * 0.5;
-    const tx = centerX(look) + (policy.offset ? policy.offset(d) : 0), ty = Math.atan2(-(tx - r.pos.x), look - d);
-    const travel = r.speed > 1 ? Math.atan2(-r.vel.x, -r.vel.z) : r.yaw;
-    const boardYaw = r.sw > 0 ? r.yaw : r.yaw + Math.PI;
-    let err = Math.atan2(Math.sin(ty - boardYaw), Math.cos(ty - boardYaw));
-    inp.steer = r.mode === 'ground' ? Math.max(-1, Math.min(1, -err * 3)) : 0;
-    inp.pitch = r.mode === 'ground' ? -1 : 0; inp.boost = false; inp.jump = false; inp.grab = 0; inp.roll = 0; inp.brake = 0;
-    policy.act && policy.act(r, inp, d, t);
-    r.step(inp, STEP);
-    t += STEP;
-    vmax = Math.max(vmax, r.speed);
-    for (const k of [20, 60, 100, 140, 149, 200, 250, 300, 340, 390, 440, 451, 500, 560, 600]) if (!(k in speedAt) && d >= k) speedAt[k] = r.speed;
-    if (r.mode === 'air' && modePrev !== 'air') airStart = { d, t, v: r.speed, vy: r.vel.y, hmax: 0 };
-    if (r.mode === 'air' && airStart) airStart.hmax = Math.max(airStart.hmax, r.height);
-    if (r.mode !== 'air' && modePrev === 'air' && airStart) { if (t - airStart.t > 0.25) airs.push({ ...airStart, dur: t - airStart.t, len: d - airStart.d, to: r.mode }); airStart = null; }
-    modePrev = r.mode;
-    for (const e of r.events) {
-      if (e.type === 'crash') { crashes++; if (log) console.log(`   crash @d=${fmt(d)} ${e.reason} v=${fmt(r.speed)}`); }
-      if (e.type === 'railStart') rails.push({ name: e.name, d });
-      if (e.type === 'score') scores.push(e);
-      if (e.type === 'land' && log && e.quality !== 'clean' && e.quality !== 'perfect') console.log(`   land ${e.quality} @d=${fmt(d)} impact=${fmt(e.impact)}`);
-      if (e.type === 'land' && policy.verbose) console.log(`   land ${e.quality} @d=${fmt(d)} impact=${fmt(e.impact)} air=${fmt(e.air || 0, 2)}`);
-    }
-    r.events.length = 0;
-    if (r.finished && r.speed < 0.5) break;
-    if (Number.isNaN(r.pos.x + r.pos.y + r.pos.z)) { console.log('NaN!'); break; }
+for (const m of MAPS) {
+  if (only && m.id !== only) continue;
+  const c = await buildCourse(m), cruise = ride(c, { tuck: false }), quick = ride(c);
+  check(m.id, 'terrain is finite', !c.PH.some(Number.isNaN));
+  check(m.id, 'badge ids are unique', new Set(m.badges.map((b) => b.id)).size === m.badges.length);
+  if (m.kind !== 'chute') check(m.id, 'can be finished', cruise.r.finished || quick.r.finished, `${(cruise.r.finishTime || quick.r.finishTime).toFixed(1)}s`);
+  check(m.id, 'speeds stay sane', quick.stats.topSpeed < 215, `${quick.stats.topSpeed.toFixed(0)} km/h`);
+  if (m.kind === 'trees') {
+    // a rider who controls their speed has a clean line through; faster riding brushes trunks and scores for it
+    let best = null; for (const v of [11, 12.5, 14]) { const r = ride(c, { policy: slowDown(v), maxT: 200, skill: 1.2 }); if (!best || r.log.crashes.length < best.log.crashes.length) best = r; }
+    check(m.id, 'a careful rider gets down with at most one crash', best.r.finished && best.log.crashes.length <= 1, `${best.log.crashes.length} crashes`);
+    const near = ride(c, { skill: 0.1, policy: { offset: () => 17 } }); check(m.id, 'riding off the cleared line registers near misses', near.stats.nearMisses > 2, near.stats.nearMisses);
+    check(m.id, 'speed chains build', Math.max(quick.stats.bestSpeedChain, near.stats.bestSpeedChain) > 4, quick.stats.bestSpeedChain.toFixed(1) + 's');
   }
-  if (log) {
-    console.log(`\n== ${name}: finished=${r.finished} time=${fmt(r.finishTime, 2)}s total=${fmt(t)}s vmax=${fmt(vmax)} (${fmt(vmax * 3.6, 0)} km/h) crashes=${crashes} score=${r.score} endD=${fmt(-r.pos.z)}`);
-    console.log('   speed@d:', Object.entries(speedAt).map(([k, v]) => `${k}:${fmt(v)}`).join(' '));
-    for (const a of airs) console.log(`   air d=${fmt(a.d)} v=${fmt(a.v)} dur=${fmt(a.dur, 2)}s len=${fmt(a.len)}m hmax=${fmt(a.hmax)}m -> ${a.to}`);
-    for (const s of scores) console.log(`   +${s.points} ${s.names.join(' | ')} [${s.quality}] x${s.mult}`);
-    if (rails.length) console.log('   rails:', rails.map((x) => `${x.name}@${fmt(x.d)}`).join(', '));
+  if (m.kind === 'chute') {
+    check(m.id, 'the slab lets go', quick.log.av.some((e) => e.startsWith('whumpf')) || cruise.log.av.some((e) => e.startsWith('whumpf')));
+    const boost = ride(c, { policy: { act: (r, i) => { i.boost = true; } } }); check(m.id, 'the slide can be outrun', [boost, quick, cruise].some((q) => q.r.finished && q.stats.escapes > 0));
+    const stop = ride(c, { start: m.slab[0].d0 + 60, tuck: false, policy: { act: (r, i, d, s) => { if (s.av.state === 'idle') s.av.stress = 1; i.pitch = 1; } }, maxT: 40 }); check(m.id, 'stopping gets you buried', stop.r.mode === 'buried');
   }
-  return { r, t, vmax, airs, crashes, rails, scores };
+  if (m.kind === 'park') {
+    const lips = c.kickers.filter((k) => !k.xo).map((k) => k.d);
+    const spin = ride(c, { policy: { act: (r, i, d) => { if (r.mode === 'ground') { const l = lips.find((k) => d > k - 9 && d < k - 0.4); i.jump = !!l; } else if (r.mode === 'air') { i.pitch = 0; i.steer = r.pred.t > 0.4 ? -1 : 0; i.grab = r.airTime > 0.2 && r.pred.t > 0.35 ? 1 : 0; } } } });
+    check(m.id, 'spins and grabs land and score', spin.stats.maxSpin >= 540 && spin.stats.bestTrick > 900, `${spin.stats.bestTrickName} ${spin.stats.bestTrick}`);
+    const rail = c.rails[0], g = ride(c, { start: -rail.zMax - 18, maxT: 6, policy: { offset: () => rail.P[0][0] - c.centerX(-rail.zMax) } }); check(m.id, `rides onto the ${rail.name}`, g.log.rails.includes(rail.name));
+    check(m.id, 'badges fire from stats', m.badges.some((b) => badgeMet(b, spin.stats)));
+  }
+  if (c.pipe) {
+    let side = 1, was = 'ground';
+    const p = ride(c, { start: c.pipe.d0 - 10, policy: { act: (r, i, d) => { const u = r.pos.x - c.centerX(d); if (r.mode === 'ground') { if (was === 'air') side = -Math.sign(u); const e = wrap(-side * 0.95 - (r.sw > 0 ? r.yaw : r.yaw + Math.PI)); i.steer = Math.max(-1, Math.min(1, -e * 2.5)); i.pitch = -1; i.jump = u * side > 4 && u * side < 8.3; } else if (r.mode === 'air') { i.pitch = 0; i.steer = r.pred.t > 0.55 ? -1 : 0; } was = r.mode; } } });
+    check(m.id, 'halfpipe airs come back into the pipe', p.stats.pipeHits >= 4 && p.log.crashes.length === 0, `${p.stats.pipeHits} hits, ${p.stats.maxAir.toFixed(1)}s max`);
+  }
 }
-
-const which = process.argv[2] || 'all';
-const checks = [];
-const check = (name, ok) => { checks.push([name, ok]); if (!ok) process.exitCode = 1; };
-if (which === 'all' || which === 'cruise') run('cruise (tuck, no tricks)', {});
-if (which === 'all' || which === 'coast') {
-  const c = run('coast (no tuck after start)', { act: (r, inp, d) => { inp.pitch = d < 14 ? -1 : 0; } });
-  check('a rider who only steers reaches the lodge', c.r.finished);
-  check('...without crashing', c.crashes === 0);
-  check('...in 30 to 55 seconds', c.r.finishTime > 30 && c.r.finishTime < 55);
-  check('...and the first kicker gives 1.5 to 2.6 s of air', c.airs.some((a) => a.d > 145 && a.d < 153 && a.dur > 1.5 && a.dur < 2.6));
-  check('...and the big kicker gives 1.8 to 3 s of air', c.airs.some((a) => a.d > 448 && a.d < 455 && a.dur > 1.8 && a.dur < 3));
-  check('...and rides onto a rail', c.rails.length > 0);
+if (!only) {
+  const a = { v: 2, maps: { ember: { score: 10, time: 50, badges: { x: 1 } } } }, b = { v: 2, maps: { ember: { score: 30, time: 60, badges: { y: 1 } }, whumpf: { score: 5 } } }, s = mergeSaves(a, b);
+  check('save', 'merging keeps the best of both', s.maps.ember.score === 30 && s.maps.ember.time === 50 && s.maps.ember.badges.x && s.maps.ember.badges.y && s.maps.whumpf.score === 5);
 }
-if (which === 'all' || which === 'boost') run('boost everywhere', { act: (r, inp) => { inp.boost = true; } });
-if (which === 'all' || which === 'tricks') { const t = run('tricks', {
-  verbose: true,
-  act: (r, inp, d) => {
-    if (r.mode === 'ground') inp.jump = (d > 140 && d < 149.6) || (d > 440 && d < 451.6) || (d > 50 && d < 62);
-    if (r.mode === 'air') {
-      if (d > 440) { inp.pitch = r.airTime < 1.9 ? 1 : 0; inp.grab = r.airTime > 0.3 && r.airTime < 1.6 ? 7 : 0; }
-      else if (d > 140) { inp.steer = r.airTime < 1.25 ? -1 : 0; inp.pitch = 0; inp.grab = r.airTime > 0.3 && r.airTime < 1.2 ? 1 : 0; }
-      else { inp.steer = r.airTime < 0.6 ? 1 : 0; inp.pitch = 0; }
-    }
-  },
-});
-  check('spins, flips and grabs score', t.scores.some((s) => /Backflip/.test(s.names.join())) && t.scores.some((s) => /(FS|BS) \d+/.test(s.names.join())) && t.scores.some((s) => /Indy|Method/.test(s.names.join())));
-}
-if (which === 'all' || which === 'rails') run('rails', {
-  offset: (d) => (d > 300 && d < 348 ? -9 : d >= 348 && d < 378 ? 0 : d > 540 && d < 580 ? 0 : 0),
-  act: (r, inp, d) => { if (r.mode === 'rail') { inp.steer = r.railTime > 0.3 && r.railTime < 0.6 ? 1 : 0; } },
-});
-if (which === 'all' || which === 'stand') {
-  // a rider who never touches the controls after dropping in should still get down the hill
-  run('hands-off after drop-in', { act: (r, inp, d) => { inp.pitch = d < 14 ? -1 : 0; inp.steer = d < 14 ? inp.steer : 0; } }, { maxT: 150 });
-}
-
-if (checks.length) { console.log('\nChecks:'); for (const [n, ok] of checks) console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${n}`); }
+console.log(out.join('\n') + `\n${process.exitCode ? 'FAILED' : 'all good'} in ${((Date.now() - T0) / 1000).toFixed(1)}s`);

@@ -109,3 +109,13 @@ export function ridged(x, z, oct = 5) {
   }
   return s / n;
 }
+
+/** Critically damped spring toward `target`; `o` holds {v} and is mutated. `st` is the smoothing time in seconds. */
+export function smoothDamp(cur, target, o, st, dt) {
+  const w = 2 / Math.max(1e-4, st), x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  const c = cur - target, t = (o.v + w * c) * dt;
+  o.v = (o.v - w * t) * e;
+  return target + (c + t) * e;
+}
+/** 1 inside [b, c], easing to 0 at a and e. */
+export const win = (d, a, b, c, e) => smooth(a, b, d) * (1 - smooth(c, e, d));

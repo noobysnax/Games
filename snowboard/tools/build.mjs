@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = await build({
   entryPoints: [join(root, 'src/main.js')], bundle: true, format: 'esm', write: false, minify: true, target: 'es2020',
-  external: ['three', 'three/addons/*'], legalComments: 'none',
+  external: ['three'], legalComments: 'none',
 });
 const js = out.outputFiles[0].text.replace(/<\/script/g, '<\\/script');
 const html = await readFile(join(root, 'index.html'), 'utf8');

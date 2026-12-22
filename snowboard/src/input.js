@@ -1,7 +1,7 @@
 // One input state from three sources: keyboard, a standard-mapping gamepad (Xbox layout), and touch.
-// state = { steer -1..1 (right +), pitch -1..1 (forward -, back +), roll, jump, boost, brake 0..1, grab 0..8 }
+// state = { steer -1..1 (right +), pitch -1..1 (forward -, back +), roll, jump, boost, brake 0..1, grab 0..8, look }
 
-import { clamp } from './util.js';
+import { clamp, damp } from './util.js';
 
 const DEAD = 0.16;
 
@@ -14,9 +14,10 @@ export function grabFromDir(x, y) {
 }
 
 export function createInput({ canvas, touchRoot, onAction, onDevice }) {
-  const state = { steer: 0, pitch: 0, roll: 0, jump: false, boost: false, brake: 0, grab: 0 };
+  const state = { steer: 0, pitch: 0, roll: 0, jump: false, boost: false, brake: 0, grab: 0, look: false };
   const keys = new Set();
-  const touch = { x: 0, y: 0, jump: false, boost: false, gx: 0, gy: 0, grab: false };
+  const touch = { x: 0, y: 0, jump: false, boost: false, gx: 0, gy: 0, grab: false, look: false };
+  let kSteer = 0, navT = 0;
   let device = matchMedia('(hover:none) and (pointer:coarse)').matches ? 'touch' : 'keyboard';
   let padIndex = -1, padName = '', prevButtons = [];
   const setDevice = (d) => { if (d !== device) { device = d; onDevice(d); } };
@@ -29,7 +30,7 @@ export function createInput({ canvas, touchRoot, onAction, onDevice }) {
     if (e.repeat) return;
     keys.add(e.code);
     setDevice('keyboard');
-    const act = { Escape: 'pause', KeyP: 'pause', KeyR: 'restart', Enter: 'confirm', KeyM: 'mute', KeyH: 'hud', KeyG: 'quality', KeyT: 'timelapse',
+    const act = { Escape: 'pause', KeyP: 'pause', KeyR: 'restart', KeyM: 'mute', KeyH: 'hud', KeyG: 'quality', KeyT: 'timelapse',
       Digit1: 'tod1', Digit2: 'tod2', Digit3: 'tod3', Digit4: 'tod4' }[e.code];
     if (act) onAction(act);
   });
@@ -99,6 +100,7 @@ export function createInput({ canvas, touchRoot, onAction, onDevice }) {
     };
     hold('tJump', () => (touch.jump = true), () => (touch.jump = false));
     hold('tBoost', () => (touch.boost = true), () => (touch.boost = false));
+    hold('tLook', () => (touch.look = true), () => (touch.look = false));
     let gc = null;
     hold('tGrab', (e) => { touch.grab = true; touch.gx = touch.gy = 0; gc = [e.clientX, e.clientY]; }, () => { touch.grab = false; touch.gx = touch.gy = 0; grabNub.style.transform = ''; });
     grabEl.addEventListener('pointermove', (e) => {
@@ -110,12 +112,15 @@ export function createInput({ canvas, touchRoot, onAction, onDevice }) {
   }
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   // a finger anywhere switches to the touch layout (covers touch-screen laptops too)
-  addEventListener('touchstart', () => setDevice('touch'), { passive: true });
+  addEventListener('touchstart', () => setDevice('touch'), { passive: true, capture: true });
 
   /** Read every device and merge. Call once per frame. */
-  function poll() {
+  function poll(dt = 0.016, menu = false, grounded = true) {
     const k = (c) => (keys.has(c) ? 1 : 0);
-    let steer = k('KeyD') - k('KeyA'), pitch = k('KeyS') - k('KeyW'), roll = k('KeyE') - k('KeyQ');
+    // keys are on/off, so ease them: quick to bite, quicker to let go, and a short way through centre when reversing
+    const kt = k('KeyD') - k('KeyA'); kSteer = damp(kSteer, kt, kt === 0 ? 20 : kt * kSteer < 0 ? 24 : 11, dt); if (kt === 0 && Math.abs(kSteer) < 0.02) kSteer = 0;
+    let look = keys.has('KeyC');
+    let steer = kSteer, pitch = k('KeyS') - k('KeyW'), roll = k('KeyE') - k('KeyQ');
     let jump = keys.has('Space'), boost = keys.has('ShiftLeft') || keys.has('ShiftRight'), brake = 0;
     let gx = k('ArrowRight') + k('KeyL') - k('ArrowLeft') - k('KeyJ'), gy = k('ArrowUp') + k('KeyI') - k('ArrowDown') - k('KeyK');
     let grab = grabFromDir(clamp(gx, -1, 1), clamp(gy, -1, 1));
@@ -127,7 +132,7 @@ export function createInput({ canvas, touchRoot, onAction, onDevice }) {
       const dx = b(15) - b(14), dy = b(13) - b(12);
       const active = Math.abs(lx) + Math.abs(ly) + Math.abs(rx) + Math.abs(ry) > 0.2 || p.buttons.some((x) => x.pressed);
       if (active) setDevice('gamepad');
-      steer += curve(lx) + dx; pitch += ly + dy; roll += b(5) - b(4);
+      steer += curve(lx) + dx; pitch += ly + dy; roll += b(5) - b(4); if (grounded && b(4) > 0.5) look = true;
       jump = jump || b(0) > 0.5; boost = boost || b(7) > 0.25; brake = Math.max(brake, b(6));
       const g = grabFromDir(rx, -ry) || (b(1) > 0.5 ? 1 : b(2) > 0.5 ? 3 : b(3) > 0.5 ? 7 : 0);
       if (g) grab = g;
@@ -135,7 +140,12 @@ export function createInput({ canvas, touchRoot, onAction, onDevice }) {
       const edge = (i) => b(i) > 0.5 && !(prevButtons[i] > 0.5);
       if (edge(9)) onAction('pause');
       if (edge(8)) onAction('restart');
-      if (edge(0)) onAction('confirm');
+      if (menu) {
+        if (edge(0)) onAction('confirm'); if (edge(1)) onAction('back'); if (edge(4)) onAction('tab', -1); if (edge(5)) onAction('tab', 1);
+        // stick or d-pad moves the focus, repeating while held
+        const nx = Math.abs(lx) > 0.55 ? Math.sign(lx) : dx, ny = Math.abs(ly) > 0.55 ? Math.sign(ly) : dy; navT -= dt;
+        if (!nx && !ny) navT = 0; else if (navT <= 0) { onAction('nav', Math.abs(lx) > Math.abs(ly) || (dx && !dy) ? [nx, 0] : [0, ny]); navT = 0.22; }
+      }
       prevButtons = p.buttons.map((x) => x.value || (x.pressed ? 1 : 0));
     }
     steer += curve(touch.x); pitch += touch.y;
@@ -143,7 +153,7 @@ export function createInput({ canvas, touchRoot, onAction, onDevice }) {
     if (touch.grab) grab = grabFromDir(touch.gx, touch.gy) || 1;
 
     state.steer = clamp(steer, -1, 1); state.pitch = clamp(pitch, -1, 1); state.roll = clamp(roll, -1, 1);
-    state.jump = jump; state.boost = boost; state.brake = brake; state.grab = grab;
+    state.look = look || touch.look; state.jump = jump; state.boost = boost; state.brake = brake; state.grab = grab;
     return state;
   }
 
