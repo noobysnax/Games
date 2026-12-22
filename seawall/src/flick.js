@@ -10,7 +10,7 @@ export const FIRE = 0.42, FAST = 3.4;
 
 export class Flick {
   constructor(emit) { this.emit = emit; this.active = false; this.pts = []; this.hx = this.hy = 0; this.hold = false; }
-  down(x, y, t, airborne) { this.active = true; this.fired = false; this.done = false; this.load = 0; this.t0 = t; this.pts = [{ x, y, t }]; this.ax = this.ox = x; this.ay = this.oy = y; this.at = t; this.hold = true; this.hx = this.hy = 0; this.air0 = airborne; this.x = x; this.y = y; this.quick = false; this.idle = t; }
+  down(x, y, t, airborne) { this.active = true; this.fired = false; this.done = false; this.doneT = 0; this.load = 0; this.t0 = t; this.pts = [{ x, y, t }]; this.ax = this.ox = x; this.ay = this.oy = y; this.at = t; this.hold = true; this.hx = this.hy = 0; this.air0 = airborne; this.x = x; this.y = y; this.quick = false; this.idle = t; }
   vel(t) { const p = this.pts, n = p.length; let i = n - 1; while (i > 0 && t - p[i].t < 0.045) i--; const a = p[i], b = p[n - 1], d = Math.max(0.008, b.t - a.t); return [(b.x - a.x) / d, (b.y - a.y) / d]; }
   move(x, y, t, airborne) {
     if (!this.active) return;
@@ -37,7 +37,8 @@ export class Flick {
   finish(t) { this.done = true; this.id = classify(this.pts.filter((p) => p.t >= this.at - 1e-6), this.ax, this.ay, this.nollie); this.emit({ type: 'trick', id: this.id }); this.ox = this.x; this.oy = this.y; this.hx = this.hy = 0; this.doneT = t; }
   update(t) { if (!this.active) return; if (this.fired && !this.done) this.track(t, t - this.pts[this.pts.length - 1].t > 0.05 ? 0 : 9); if (this.done && !this.hold && t - this.doneT > 0.12) this.hold = true; }
   up(t, airborne) {
-    if (!this.active) return; this.active = false; this.hold = false;
+    if (!this.active) return; const grabbing = this.hold && airborne && (this.done || this.air0) && t - (this.doneT || this.t0) > 0.25; this.active = false; this.hold = false;
+    if (grabbing) { const [vx, vy] = this.vel(t); if (Math.hypot(vx, vy) > FAST * 1.3) { this.emit({ type: 'finger' }); return; } }
     if (this.fired) { if (!this.done) this.finish(t); return; }
     const held = t - this.t0; if (airborne && (held > 0.22 || this.air0 && held > 0.12)) return;
     const nollie = this.load === 1 || this.load === -1 && this.quick && held < 0.24;

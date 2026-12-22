@@ -63,6 +63,7 @@ h1{margin:0;font:400 clamp(66px,23.4vw,190px)/.8 var(--sten);letter-spacing:-.01
 #note.done{background:var(--curb);color:var(--sea)}
 #man{position:absolute;left:50%;bottom:calc(var(--b) + 6px);transform:translateX(-50%);min-width:112px;height:58px;border-radius:4px;background:#0b2b3885;border-bottom:4px solid var(--curb);touch-action:none}
 #man.on{background:var(--curb);color:var(--sea)}
+body.foot #man{display:none}body.foot #bOff{background:var(--curb);color:var(--sea)}
 #bal{position:absolute;left:50%;bottom:calc(var(--b) + 86px);width:180px;height:8px;margin-left:-90px;background:linear-gradient(90deg,var(--red),#ffffff55 28% 72%,var(--red))}
 #bal i{position:absolute;top:-6px;left:50%;width:6px;height:20px;margin-left:-3px;background:var(--foam)}
 #spd{position:absolute;right:var(--r);top:calc(var(--t) + 54px);font-weight:700;font-size:15px;text-shadow:0 1px 6px #0b2b38}
@@ -120,7 +121,7 @@ input[type=range]{width:170px;height:44px;accent-color:var(--curb)}
 #rep .x{margin-left:auto;background:var(--tile)}
 #err{position:fixed;inset:0;z-index:50;background:var(--sea);display:grid;place-content:center;gap:16px;padding:28px;text-align:center}
 @media(orientation:portrait){#less{bottom:auto;top:calc(var(--t) + 136px);margin:0 auto}}
-@media(max-height:460px){#line{top:calc(var(--t) + 4px)}#score{left:auto;right:calc(var(--r) + 122px);transform:none;text-align:right}#less{bottom:auto;top:var(--t);left:calc(var(--l) + 58px);right:calc(var(--r) + 236px);margin:0;padding:6px 12px;max-width:520px}#less p{font-size:16px}#less .gl{width:44px;height:44px}#hud:has(#less:not([hidden])) #line{top:calc(var(--t) + 66px)}#note,#note.on{top:calc(var(--t) + 58px);left:var(--l);transform:none;max-width:calc(50vw - 100px)}#line{width:min(560px,calc(100vw - 490px))}#slam{top:30%}}
+@media(max-height:460px){#line{top:calc(var(--t) + 4px)}#score{left:auto;right:calc(var(--r) + 176px);transform:none;text-align:right}#less{bottom:auto;top:var(--t);left:calc(var(--l) + 58px);right:calc(var(--r) + 290px);margin:0;padding:6px 12px;max-width:520px}#less p{font-size:16px}#less .gl{width:44px;height:44px}#hud:has(#less:not([hidden])) #line{top:calc(var(--t) + 66px)}#note,#note.on{top:calc(var(--t) + 58px);left:var(--l);transform:none;max-width:calc(50vw - 100px)}#line{width:min(560px,calc(100vw - 600px))}#slam{top:30%}}
 @media(orientation:landscape){#man{left:auto;right:var(--r);transform:none}.lefty #man{right:auto;left:var(--l)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -130,7 +131,7 @@ input[type=range]{width:170px;height:44px;accent-color:var(--curb)}
 <canvas id="ov" aria-hidden="true"></canvas>
 <div id="hud" class="off">
   <div id="tl"><button class="ic" id="bMenu" aria-label="Pause and menu"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div>
-  <div id="tr"><button class="ic" id="bMark" aria-label="Go to marker, hold to set marker"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.800-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.200"/></svg></button><button class="ic" id="bRep" aria-label="Replay"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.600-5.900M4 4v4.500h4.500M11 9l4 3-4 3z"/></svg></button></div>
+  <div id="tr"><button class="ic" id="bOff" aria-label="Get off or on the board"><svg viewBox="0 0 24 24"><circle cx="12" cy="4.500" r="2"/><path d="M12 8v6M12 14l-3.500 6M12 14l3.500 6M8 10.500l4-1.500 4 1.500"/></svg></button><button class="ic" id="bMark" aria-label="Go to marker, hold to set marker"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.800-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.200"/></svg></button><button class="ic" id="bRep" aria-label="Replay"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.600-5.900M4 4v4.500h4.500M11 9l4 3-4 3z"/></svg></button></div>
   <div id="score"><b id="tot">0</b><span id="spot"></span></div>
   <div id="spd" hidden></div><div id="jam" hidden></div>
   <div id="line"><div id="names"></div><div id="pts"></div><div id="tm" hidden><i></i></div></div>

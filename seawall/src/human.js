@@ -93,18 +93,22 @@ export class Human {
     const base = A.idx.length; add('beanie', beanie, [-0.13, 1.64, -0.14], [0.13, 1.86, 0.17], 0.0066, PART.hat, 'hat'); add('cap', capHat, [-0.12, 1.66, -0.13], [0.12, 1.83, 0.23], 0.0066, PART.hat, 'hat'); add('helmet', helmet, [-0.14, 1.62, -0.14], [0.14, 1.85, 0.17], 0.0075, PART.hat, 'hat'); add('hair', hair, [-0.13, 1.52, -0.14], [0.13, 1.82, 0.17], 0.0075, PART.hair, 'hat');
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(A.n, 3)); g.setAttribute('apart', new THREE.Float32BufferAttribute(A.part, 1)); g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(A.i, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(A.w, 4)); g.setIndex(A.idx); return { g, base, groups, full: new Uint32Array(A.idx) };
   }
-  constructor(hq, hi) {
-    this.lods = [this.build(hq ? 1.15 : 1.45), this.build(2.3)]; const g = this.lods[0].g; // the second is only for the shadow
-    this.pal = Array.from({ length: 7 }, () => new THREE.Color());
-    this.mat = patch(hi ? new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.9, sheen: 0.5, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.35, 0.33, 0.3) }) : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), { key: 'human', uniforms: { uPal: { value: this.pal } }, vert: 'attribute float apart; varying float vPt; varying vec3 vBP;', vertMain: 'vPt = apart; vBP = position;', frag: `uniform vec3 uPal[7]; varying float vPt; varying vec3 vBP; ${noiseGLSL}`,
+  // the cloth and skin material, one per palette
+  static material(pal, hi, logo = 1) {
+    return patch(hi ? new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.9, sheen: 0.5, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.35, 0.33, 0.3) }) : new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), { key: 'human', uniforms: { uPal: { value: pal }, uLogo: { value: logo } }, vert: 'attribute float apart; varying float vPt; varying vec3 vBP;', vertMain: 'vPt = apart; vBP = position;', frag: `uniform float uLogo; uniform vec3 uPal[7]; varying float vPt; varying vec3 vBP; ${noiseGLSL}`,
       map: /* glsl */`int pt = int(vPt + .5); vec3 pc = uPal[pt]; float rg = .92; float cdH = length(vWP - cameraPosition); float near = smoothstep(7., 1.5, cdH);
-        if (pt == 0) { pc *= .93 + .1 * vn(vBP.xy * 40.); float rib = step(vBP.y, .955) + step(.50, abs(vBP.x)) * step(abs(vBP.x) * .7 - vBP.y, -.62); pc *= 1. - .16 * near * clamp(rib, 0., 1.) * (.5 + .5 * sin((vBP.x + vBP.z) * 700.)); vec2 lg = vec2(vBP.x, vBP.y - 1.30); if (vBP.z < -.05 && abs(lg.x) < .085 && abs(lg.y) < .026) { float wv = abs(lg.y - .010 * sin(lg.x * 74.)); pc = mix(pc, vec3(.93, .88, .78), smoothstep(.0062, .0038, wv)); } if (vBP.z > .06) { vec2 q = vBP.xy - vec2(0., 1.22); float wv = 1.; for (int i = 0; i < 3; i++) wv = min(wv, abs(q.y + float(i) * .036 - .036 - .013 * sin(q.x * 52. + float(i) * .9))); float pr = smoothstep(.0100, .0080, wv) * smoothstep(.108, .105, abs(q.x)); pc = mix(pc, vec3(.93, .88, .78), pr * .93); } }
+        if (pt == 0) { pc *= .93 + .1 * vn(vBP.xy * 40.); float rib = step(vBP.y, .955) + step(.50, abs(vBP.x)) * step(abs(vBP.x) * .7 - vBP.y, -.62); pc *= 1. - .16 * near * clamp(rib, 0., 1.) * (.5 + .5 * sin((vBP.x + vBP.z) * 700.)); vec2 lg = vec2(vBP.x, vBP.y - 1.30); if (vBP.z < -.05 && abs(lg.x) < .085 && abs(lg.y) < .026 && uLogo > .5) { float wv = abs(lg.y - .010 * sin(lg.x * 74.)); pc = mix(pc, vec3(.93, .88, .78), smoothstep(.0062, .0038, wv)); } if (vBP.z > .06 && uLogo > .5) { vec2 q = vBP.xy - vec2(0., 1.22); float wv = 1.; for (int i = 0; i < 3; i++) wv = min(wv, abs(q.y + float(i) * .036 - .036 - .013 * sin(q.x * 52. + float(i) * .9))); float pr = smoothstep(.0100, .0080, wv) * smoothstep(.108, .105, abs(q.x)); pc = mix(pc, vec3(.93, .88, .78), pr * .93); } }
         else if (pt == 1) { float tw = sin((vBP.x * 1.2 + vBP.y) * 900.); pc *= .92 + .09 * tw * near + .14 * (vn(vBP.xy * 22.) - .5); pc *= mix(1., 1.18, smoothstep(.10, .0, length(vec2(abs(vBP.x) - .125, (vBP.y - .53) * .6))) * .5); float seam = smoothstep(.003, .001, abs(vBP.z - .002)) * step(.05, abs(vBP.x)); pc *= 1. - .35 * seam * near; }
         else if (pt == 2) { rg = .85; pc *= .9 + .2 * vn(vBP.xz * 90.); float str = smoothstep(.0045, .003, abs(vBP.y - .042 - .25 * abs(vBP.z + .02))) * step(-.09, vBP.z) * step(vBP.z, .07); pc = mix(pc, vec3(.9, .87, .8), str); }
         else if (pt == 3) { rg = .7; pc *= .93; pc = mix(pc, pc * .55, smoothstep(.0015, .0005, abs(vBP.y - .020))); }
         else if (pt == 4) { rg = .52; if (vBP.y > 1.5) { vec3 h = vBP - vec3(0., 1.655, 0.); float ax = abs(h.x); float ear = smoothstep(.030, .024, length(h.yz - vec2(-.006, .012))) * smoothstep(.070, .076, ax); float cut = smoothstep(-.004, .008, h.z - .016 + (h.y + .02) * -.35 * step(h.y, .03) + .03 * smoothstep(.0, .05, h.y)) * smoothstep(-.092, -.080, h.y) * (1. - ear); pc = mix(pc, uPal[6] * .8 + pc * .12, cut * .88); rg = mix(rg, .85, cut); if (h.z < -.03) { float lh = .0105 * sqrt(max(0., 1. - ax * ax / .00053)); float lip = smoothstep(lh, lh - .004, abs(h.y + .066)) * step(ax, .023); pc = mix(pc, pc * vec3(.86, .62, .60), lip * .7); pc *= 1. - .55 * smoothstep(.0022, .0006, abs(h.y + .0655)) * smoothstep(.022, .014, ax); float brow = smoothstep(.0065, .003, abs(h.y - .025 + pow(max(ax - .03, 0.), 2.) * 9.)) * smoothstep(.010, .016, ax) * smoothstep(.054, .046, ax); pc = mix(pc, uPal[6] * .7, brow * .9); vec2 ev = vec2(ax - .031, h.y + .001); float ew = smoothstep(1.06, .92, length(ev / vec2(.0136, .0062))) * smoothstep(.0044, .0032, ev.y + ev.x * .10); vec3 ec = mix(vec3(.62, .58, .54), vec3(.13, .085, .05), smoothstep(.0066, .0056, length(ev))); ec = mix(ec, vec3(.01), smoothstep(.0032, .0025, length(ev))); pc = mix(pc, vec3(.05, .03, .025), smoothstep(1.35, 1.05, length((ev - vec2(0., .0004)) / vec2(.0146, .0066))) * .75); pc = mix(pc, ec, ew); rg = mix(rg, .12, ew); pc *= 1. + vec3(.10, -.02, -.02) * smoothstep(.03, .0, length(vec2(ax - .042, h.y + .034))); } } }
         else if (pt == 5) { rg = .9; pc *= .95; } else { rg = .55; pc *= .75 + .5 * vn(vec2(vBP.x * 260., vBP.y * 30.)); }
         diffuseColor.rgb = pc;`, rough: 'float roughnessFactor = rg; float metalnessFactor = 0.;' });
+  }
+  constructor(hq, hi) {
+    this.lods = [this.build(hq ? 1.15 : 1.45), this.build(2.3), this.build(3.1)]; const g = this.lods[0].g; // the second is only for the shadow
+    this.pal = Array.from({ length: 7 }, () => new THREE.Color());
+    this.mat = Human.material(this.pal, hi);
     this.bones = []; const inv = [], bj = new Float32Array(BIND.flat()), bh = new Float32Array(BHINT.flat()); this.inv = inv; for (let i = 0; i < NB; i++) { const b = new THREE.Bone(); b.matrixAutoUpdate = false; b.matrixWorldAutoUpdate = false; this.bones.push(b); inv.push(boneMatrix(i, bj, bh, new THREE.Matrix4()).clone().invert()); }
     this.mesh = new THREE.SkinnedMesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.bindMode = 'detached'; this.mesh.bind(new THREE.Skeleton(this.bones, inv), new THREE.Matrix4()); this.mesh.matrixAutoUpdate = false;
     const sh = this.shade = new THREE.SkinnedMesh(this.lods[1].g, this.mat); sh.frustumCulled = false; sh.bindMode = 'detached'; sh.bind(this.mesh.skeleton, new THREE.Matrix4()); sh.matrixAutoUpdate = false; sh.layers.set(2); this.hat('beanie');
@@ -114,6 +118,15 @@ export class Human {
   }
   look(l) { const P = this.pal, s = (i, h) => P[i].set(h); s(0, LOOKS.top[l.top][1]); s(1, LOOKS.pants[l.pants][1]); s(2, LOOKS.shoes[l.shoes][1]); s(3, LOOKS.shoes[l.shoes][2]); s(4, LOOKS.skin[l.skin][1]); s(5, LOOKS.hat[l.hat][2] || 0); s(6, LOOKS.hair[l.hair][1]); this.hat(LOOKS.hat[l.hat][1]); }
   pose(Jt, H) { for (let i = 0; i < NB; i++) boneMatrix(i, Jt, H, this.bones[i].matrixWorld); }
+}
+
+// Everyone else: the light mesh with its own palette and bones
+export class Person {
+  constructor(H, c, hat) {
+    const { g, base, groups, full } = H.lods[2], G = new THREE.BufferGeometry(); for (const k in g.attributes) G.setAttribute(k, g.attributes[k]); const R = [[0, base]]; if (hat !== 'none') R.push(groups[hat]); if (hat === 'none' || hat === 'cap') R.push(groups.hair); const ix = new Uint32Array(R.reduce((a, r) => a + r[1], 0)); let k = 0; for (const [s, n] of R) { ix.set(full.subarray(s, s + n), k); k += n; } G.setIndex(new THREE.BufferAttribute(ix, 1));
+    const pal = ['top', 'pants', 'shoes', 'sole', 'skin', 'hat', 'hair'].map((q) => new THREE.Color(c[q])); this.bones = H.inv.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; b.matrixWorldAutoUpdate = false; return b; }); const m = this.mesh = new THREE.SkinnedMesh(G, Human.material(pal, false, 0)); m.frustumCulled = false; m.bindMode = 'detached'; m.bind(new THREE.Skeleton(this.bones, H.inv), new THREE.Matrix4()); m.matrixAutoUpdate = false;
+  }
+  pose(p) { for (let i = 0; i < NB; i++) boneMatrix(i, p.J, p.H, this.bones[i].matrixWorld); }
 }
 
 // ---------- the board ----------
@@ -142,6 +155,7 @@ export class Board {
     root.traverse((o) => { o.layers.enable(2); o.frustumCulled = false; }); this.deck(0);
   }
   deck(k) { const c = this.art.image; c.width = 256; c.height = 1024; const x = c.getContext('2d'); drawDeck(x, k); this.art.needsUpdate = true; this.art.dispose(); }
+  copy() { const r = this.root.clone(true); r.traverse((o) => { o.layers.set(0); }); return r; }
   roll(d, lean) { for (const w of this.wheels) w.rotation.x -= d / 0.0268; this.trucks[0].rotation.y = -lean * 0.35; this.trucks[1].rotation.y = lean * 0.35; }
 }
 export function drawDeck(x, k, W = 256, H = 1024) {

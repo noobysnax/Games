@@ -10,6 +10,7 @@ export class Score {
   flush(e, onto) { // turn what happened in the air into one named trick
     const flips = this.airs.filter((a) => a.d), bodies = this.airs.filter((a) => a.body), grab = this.grabs.sort((a, b) => b.t - a.t)[0], spin = e.spin | 0, stance = e.sw ? (e.nollie ? 'Fakie ' : 'Switch ') : e.nollie ? 'Nollie ' : ''; this.airs = []; this.grabs = [];
     let pts = 0; const w = []; if (spin) { w.push(`${e.fs ? 'FS' : 'BS'} ${spin * 180}`); pts += [0, 100, 300, 600, 1000, 1500, 2200][Math.min(6, spin)]; } for (const f of flips) { w.push((f.late ? 'Late ' : '') + f.d.name); pts += f.d.pts * (f.late ? 1.5 : 1); } for (const b of bodies) { w.push(b.body); pts += 800; } if (grab) { w.push(grab.g.name); pts += grab.g.pts + Math.min(400, grab.t * 260); }
+    if (e.foot) { w.unshift(e.foot); pts += 180; } if (e.caveman) { w.unshift('Caveman'); pts += 200; }
     if (!w.length) { if (e.vert && e.above > 0.6) { w.push(`${e.above.toFixed(1)} m air`); pts = e.above * 160; } else if (e.popped && !onto) { w.push(stance ? 'Ollie' : 'Ollie'); pts = 60; } else return null; }
     if (stance) pts *= 1.25; const h = e.above || 0; if (h > 1.2) pts += h * 90; return { name: stance + w.join(' '), pts, flips, spin, grab, bodies };
   }
@@ -19,11 +20,16 @@ export class Score {
       case 'bodyflip': this.airs.push({ body: e.front ? 'Front flip' : 'Back flip' }); break;
       case 'grabEnd': this.grabs.push(e); break;
       case 'land': { if (e.hop) { this.airs = []; this.grabs = []; break; } const t = this.flush(e); if (t) this.add(t.name, t.pts * (e.clean ? 1.1 : 0.85), { clean: e.clean, big: t.pts > 500 }); for (const g of this.gaps) if (this.gap(g, e.from, e.at) && e.popped | e.above > -0.1) { this.add(g.name, g.pts, { gap: true }); this.say('gap', { id: g.id, flips: t?.flips || [], spin: t?.spin || 0 }); } if (t) this.say('landed', { ...t, e }); this.timer = LINE_T; break; }
-      case 'grindStart': { const t = this.flush({ ...e, sw: false }, true); if (t) this.add(t.name, t.pts, {}); this.live = { name: e.name, kinds: new Set([e.kind]), pts: GRINDS[e.kind].pts, rail: e.rail }; this.say('lock', e); break; }
+      case 'grindStart': { const t = this.flush({ ...e, sw: false }, true); if (t) this.add(t.name, t.pts, {}); this.live = { name: e.name, kinds: new Set([e.kind]), pts: e.name === 'Darkslide' ? 600 : GRINDS[e.kind].pts, rail: e.rail }; this.say('lock', e); break; }
       case 'grindSwitch': if (this.live) { this.live.kinds.add(e.kind); this.live.name += ' to ' + e.name; this.live.pts += GRINDS[e.kind].pts; } break;
       case 'grindEnd': { const l = this.live; this.live = null; if (l && e.dist > 0.35) { this.add(l.name, l.pts + e.dist * 45, { dist: e.dist }); this.say('ground', { ...e, kinds: [...l.kinds], name: l.name }); } break; }
       case 'manual': this.live = { name: `${e.sw ? 'Switch ' : ''}${e.nose ? 'Nose manual' : 'Manual'}`, pts: 40, man: 1 }; break;
       case 'manualEnd': { const l = this.live; this.live = null; if (l && e.t > 0.35) { this.add(l.name, 40 + e.t * 130, {}); this.say('manualed', e); } break; }
+      case 'revert': if (this.items.length || e.after < 0.8) { this.add(`${e.fs ? 'FS' : 'BS'} Revert`, 90); this.say('reverted', e); } break;
+      case 'hippie': if (e.over) { this.add('Hippie Jump', 350); this.say('hippied', e); } break;
+      case 'plantEnd': this.add(e.name, e.pts + e.t * 180); this.say('planted', e); break;
+      case 'towEnd': if (e.t > 0.8) { this.add('Skitch', 80 + e.t * 90); this.say('skitched', e); } break;
+      case 'dismount': if (this.base) this.bank(); this.reset(); break;
       case 'bail': if (this.base) this.say('lost', { pts: this.base * this.mult }); this.reset(); break;
       default:
     } void s;

@@ -3,6 +3,7 @@
 import { Vector3, Quaternion, Matrix4 } from 'three';
 import { newHit, SURF } from './collide.js';
 import { FLIPS, DOUBLE, GRABS, GRINDS, grabFor } from './tricks.js';
+import { moves } from './moves.js';
 
 export const STEP = 1 / 120;
 export const TUNE = {
@@ -34,7 +35,7 @@ export class Skater {
   reset(p, yaw) {
     this.P.copy(p); this.P.y += 0.02; this.V.set(0, 0, 0); this.U.set(0, 1, 0); this.F.set(-Math.sin(yaw), 0, -Math.cos(yaw)); this.basis();
     Object.assign(this, { mode: 'ground', ts: 1, lean: 0, steer: 0, yawRate: 0, airT: 0, sinceGround: 0, sinceRail: 9, flip: null, boardYaw: 0, spinAcc: 0, body: null, grab: -1, grabT: 0, holdT: 0, crouch: 0, compress: 0, pushT: -1, pushing: false,
-      brakeA: 0, slide: 0, manual: 0, manT: 0, bal: 0, balV: 0, gr: null, vert: false, popped: false, popEnd: 1, popT: 9, buffer: null, nAcc: 0, pump: 0, surf: 0, still: 0, bailInfo: null, airMax: 0, y0: this.P.y, stickFresh: false, lastRail: -1, safeT: 0, launchY: this.P.y, hopping: false, impact: 0, yawVis: 0, predT: 0, airTotal: 0, dropT: 9, landT: 9, boardPitch: 0, landQ: 'clean' });
+      brakeA: 0, slide: 0, manual: 0, manT: 0, bal: 0, balV: 0, gr: null, vert: false, popped: false, popEnd: 1, popT: 9, buffer: null, nAcc: 0, pump: 0, surf: 0, still: 0, bailInfo: null, airMax: 0, y0: this.P.y, stickFresh: false, lastRail: -1, safeT: 0, launchY: this.P.y, hopping: false, impact: 0, yawVis: 0, predT: 0, airTotal: 0, dropT: 9, landT: 9, boardPitch: 0, landQ: 'clean', plant: null, hip: null, w: null, boardRoll: 0, plantK: null, caveman: false, reverted: false, tow: null });
     this.visOff.set(0, 0, 0); this.visQ.identity(); this.safe.p.copy(p); this.safe.yaw = yaw; this.calcQ(); this.prevP.copy(this.P); this.prevQ.copy(this.q); this.outP.copy(this.P); this.outQ.copy(this.q); this.ev.length = 0; this.land.hit = false;
   }
   basis() { this.F.addScaledVector(this.U, -this.F.dot(this.U)); if (this.F.lengthSq() < 1e-8) this.F.set(this.U.y, -this.U.x, 0.01).normalize(); this.F.normalize(); this.R.crossVectors(this.F, this.U).normalize(); }
@@ -53,7 +54,8 @@ export class Skater {
     for (const e of inp.events) this.command(e, inp);
     inp.events.length = 0;
     this.holdT = inp.hold ? this.holdT + dt : 0;
-    if (this.mode === 'ground') this.ground(inp, dt); else if (this.mode === 'air') this.air(inp, dt); else if (this.mode === 'grind') this.grind(inp, dt);
+    if (this.mode === 'ground') this.ground(inp, dt); else if (this.mode === 'air') this.air(inp, dt); else if (this.mode === 'grind') this.grind(inp, dt); else if (this.mode === 'plant') this.plantStep(inp, dt); else if (this.mode === 'walk') this.walkStep(inp, dt);
+    if (this.hip) this.hipTick(dt);
     if (this.mode === 'bail') return;
     if (this.buffer && (this.buffer.t -= dt) <= 0) this.buffer = null;
     if (!Number.isFinite(this.P.x + this.P.y + this.P.z + this.V.x)) { this.emit('oob', {}); this.reset(this.safe.p, this.safe.yaw); return; }
@@ -65,6 +67,10 @@ export class Skater {
   }
 
   command(e, inp) {
+    if (this.mode === 'walk') { if (e.type === 'pop') this.w.want = 0.18; if (e.type === 'board') this.mount(); return; }
+    if (e.type === 'board') { this.dismount(); return; } if (e.type === 'hippie') { this.hippie(); return; }
+    if (e.type === 'finger') { if (this.mode === 'air' && this.grab >= 0 && this.land.t > 0.36) { this.emit('grabEnd', { g: GRABS[this.grab], t: this.grabT }); this.grab = -1; this.startFlip('finger'); } return; }
+    if (this.hip || this.mode === 'plant') return;
     if (e.type === 'pop') {
       if (this.mode === 'ground' || this.mode === 'grind') this.pop(e, inp);
       else if (this.mode === 'air') {
@@ -78,17 +84,17 @@ export class Skater {
   }
   pop(e, inp) {
     const T = TUNE, was = this.mode, coyote = was === 'air', pw = clamp(e.power ?? 0.8, 0.4, 1), vp = T.popMin + (T.popMax - T.popMin) * pw, n = coyote ? this.gN : this.U;
-    const steep = n.y < 0.62;
+    const steep = n.y < 0.62, foot = was === 'ground' && !steep && (inp.ry ?? inp.sy) < -0.45 && this.speed > 0.8; // a foot goes down: boneless, or no comply off the nose
     if (was === 'grind') { const g = this.gr; this.leaveGrind(); this.V.y = Math.max(this.V.y, 0) + vp * 0.92; v1.crossVectors(this.V, UP).setY(0).normalize(); this.V.addScaledVector(v1, inp.sx * 1.5); void g; }
     else if (steep) { this.V.y += (this.V.y > 0.5 ? 1.2 : 0.5) * pw; if (!coyote) this.V.addScaledVector(n, this.V.y > 1 ? 0.25 : 1.6); if ((inp.ry ?? inp.sy) > 0.6) this.transfer = true; }
-    else { v1.copy(n).lerp(UP, 0.6).normalize(); const vn = this.V.dot(v1); this.V.addScaledVector(v1, coyote ? Math.max(0, vp * 0.85 - Math.max(0, vn) * 0.35) : Math.max(vp, vp * 0.9 + Math.max(0, this.V.y) * 0.1)); }
+    else { v1.copy(n).lerp(UP, 0.6).normalize(); const vn = this.V.dot(v1); this.V.addScaledVector(v1, coyote ? Math.max(0, vp * 0.85 - Math.max(0, vn) * 0.35) : Math.max(vp, vp * 0.9 + Math.max(0, this.V.y) * 0.1)); if (foot) this.V.y += e.nollie ? 0.1 : 0.75; }
     if (was === 'ground' && !steep) this.P.addScaledVector(this.U, 0.012);
     if (!coyote) this.goAir(steep);
     if (steep && this.vert) this.setVert(inp);
-    this.popped = true; this.popT = 0; this.popEnd = (e.nollie ? -1 : 1) * this.ts; this.nollie = !!e.nollie; this.manual = 0; this.pushT = -1; this.pushing = false;
+    this.plantK = foot ? (e.nollie ? 'No Comply' : 'Boneless') : null; this.popped = true; this.popT = 0; this.popEnd = (e.nollie ? -1 : 1) * this.ts; this.nollie = !!e.nollie; this.manual = 0; this.pushT = -1; this.pushing = false;
     if (Math.abs(inp.sx) > 0.4 && !steep && !this.carried(inp.sx)) this.yawRate = -inp.sx * T.spin * 0.85; // wind-up
     this.predT = 0; this.predict(); this.airTotal = this.land.t;
-    this.emit('pop', { nollie: e.nollie, sw: this.ts < 0, surf: this.surf, power: pw });
+    this.emit('pop', { nollie: e.nollie, sw: this.ts < 0, surf: this.surf, power: pw, foot: this.plantK });
   }
   // The steer you were already holding when you left the ground is a carve, not a spin. Push further, or full over, to spin.
   carried(sx) { const c = this.sx0; if (c && sx * c > 0 && Math.abs(sx) < Math.min(0.95, Math.abs(c) + 0.3)) return true; this.sx0 = 0; return false; }
@@ -121,6 +127,7 @@ export class Skater {
 
   // ---------- rolling ----------
   ground(inp, dt) {
+    if (this.towStep(inp, dt)) return;
     const T = TUNE, V = this.V, U = this.U, F = this.F, A = this.assist;
     if (this.buffer && this.landT < 0.1 && this.landT > 0.02) { const b = this.buffer; this.buffer = null; this.pop(b, inp); if (b.trick) this.startFlip(b.trick); return; }
     let sp = V.length(); const vf = V.dot(F);
@@ -157,6 +164,7 @@ export class Skater {
     this.pump = damp(this.pump, clamp(-this.nAcc / 22, 0, 1), 10, dt);
     sp = V.length();
     if (this.nAcc < -3 && sp > 1.5 && sp < T.pumpCap && !br && Math.abs(U.y) < 0.995) V.setLength(sp + T.pump * -this.nAcc * dt * (inp.sy > 0.3 ? 1 : 0.42) * clamp((T.pumpCap - sp) / 3, 0, 1));
+    if (!br) this.reverted = false; else if (!this.reverted && Math.abs(inp.sx) > 0.8 && sp > 2 && U.y > 0.9 && !this.hip) { this.reverted = true; this.revert(inp.sx); }
     this.doManual(inp, dt);
     // obstacles ahead, then move
     if (this.obstacle(inp, dt)) return;
@@ -197,7 +205,7 @@ export class Skater {
   leave(inp, crest) {
     const { P, V, U } = this, sp = V.length();
     if (!crest && U.y > 0.9 && sp < 5.5 && sp > 0.05 && this.dropIn()) return;
-    const steep = U.y < 0.62 && V.y > 0.3;
+    const steep = U.y < 0.62 && V.y > 0.3; if (steep && this.tryPlant(inp)) return;
     this.goAir(steep); if (steep) this.setVert(inp);
     this.predict(); this.airTotal = this.land.t;
     void P;
@@ -246,14 +254,14 @@ export class Skater {
       const ax = s.a.x, az = s.a.z, bx = s.b.x - ax, bz = s.b.z - az, c0 = bx * (p0.z - az) - bz * (p0.x - ax), c1 = bx * (P.z - az) - bz * (P.x - ax);
       if (c0 * c1 > 0 || c0 === c1) continue;
       const l2 = bx * bx + bz * bz, t = ((P.x - ax) * bx + (P.z - az) * bz) / l2; if (t < -0.02 || t > 1.02) continue;
-      const h = s.a.y + (s.b.y - s.a.y) * t - P.y; if (h < 0.08 || h > 1.5) continue;
+      const h = s.a.y + (s.b.y - s.a.y) * t - P.y; if (h < 0.08 || h > 1.5) continue; if (this.hip && h < 0.25 + this.hipY * 0.9) { this.hip.over = true; continue; }
       const n = v1.set(-bz, 0, bx).normalize().clone(); if (n.dot(this.V) > 0) n.negate();
       P.copy(p0); if (this.hitWall(n, this.speed, 'Clotheslined')) return true; return false;
     }
     return false;
   }
   bodyHit(air) {
-    const { P, U, V, col } = this; let done = false;
+    const { P, U, V, col } = this; let done = false; if (this.hip && this.hipY > 0.3) return false;
     const hs = air ? AIRS : GRS;
     for (let k = 0; k < hs.length && !done; k++) {
       const [h, r] = hs[k]; let bd = 0, bn = null, by = 0;
@@ -293,7 +301,8 @@ export class Skater {
     if ((this.predT -= dt) <= 0) { this.predict(); this.predT = 0.04; } else this.land.t -= dt;
     const L = this.land, tl = L.hit ? Math.max(0, L.t) : 3, ry = inp.ry ?? inp.sy;
     // board flip
-    const f = this.flip; if (f) { f.t += dt; if (L.hit && f.dur - f.t > tl - 0.05) f.dur = Math.max(f.t + 0.02, f.t + Math.max(0.02, tl - 0.05), 0.2); f.p = Math.min(1, f.t / f.dur); if (f.p >= 1) this.catchFlip(); }
+    const f = this.flip; if (f) { if (!(inp.hold && Math.abs(f.d.flip) === 1 && f.p > 0.44 && f.p < 0.6 && this.railT > 0 && tl > 0.14)) f.t += dt; // thumb kept down over a rail: hold it upside down for a darkslide
+      if (L.hit && f.dur - f.t > tl - 0.05) f.dur = Math.max(f.t + 0.02, f.t + Math.max(0.02, tl - 0.05), 0.2); f.p = Math.min(1, f.t / f.dur); if (f.p >= 1) this.catchFlip(); }
     // grabs: keep a thumb down in the air
     if (inp.hold && this.airT > 0.14 && this.holdT > 0.13 && !this.flip && tl > 0.16 && !this.body && (this.airTotal > 0.5 || this.vert)) { const g = grabFor(inp.hx, inp.hy); if (this.grab !== g) { this.grab = g; this.emit('grab', { g: GRABS[g] }); this.grabT = 0; } this.grabT += dt; }
     else if (this.grab >= 0 && (!inp.hold || tl < 0.16)) { if (this.assist === ASSIST.hard && inp.hold && tl < 0.03) { this.bail('Held on too long', 4); return; } if (!inp.hold || tl < 0.16) { this.emit('grabEnd', { g: GRABS[this.grab], t: this.grabT }); this.grab = -1; } }
@@ -317,7 +326,7 @@ export class Skater {
     if (this.touch(inp)) return;
     this.bodyHit(true);
   }
-  catchFlip() { const f = this.flip; this.boardYaw = (this.boardYaw + f.d.shove) % 2; this.flip = null; this.emit('catch', { d: f.d, late: f.late }); }
+  catchFlip() { const f = this.flip; this.boardYaw = (this.boardYaw + f.d.shove) % 2; this.flip = null; this.boardRoll = 0; if (!f.d.quiet) this.emit('catch', { d: f.d, late: f.late }); }
 
   predict() {
     const { P, V, col, land: L } = this, g = TUNE.g; let x = P.x + this.U.x * 0.06, y = P.y + this.U.y * 0.06, z = P.z + this.U.z * 0.06, vy = V.y, t = 0; const h = 0.045;
@@ -361,15 +370,15 @@ export class Skater {
     const clean = slip < 0.2 && vn < A.impact * 0.72; if (surf === SURF.STAIRS) V.multiplyScalar(0.8);
     this.ts = V.dot(F) >= 0 ? 1 : -1; this.compress = clamp(0.28 + vn * 0.085, 0.3, 1); this.impact = vn; this.landT = 0; this.nAcc = 0; this.surf = surf; this.mode = 'ground'; this.pushRest = 0.04; this.landQ = clean ? 'clean' : 'sketchy';
     const spin = this.spinAcc; this.spinAcc = 0;
-    this.emit('land', { air, vn, clean, slip, spin: Math.round(Math.abs(spin) / Math.PI), fs: spin * (this.goofy ? -1 : 1) * this.launchTs > 0, popped: this.popped, nollie: this.nollie, sw: this.launchTs < 0, hop: this.hopping, from: this.launch, at: P.clone(), height: this.airMax - Math.min(this.launchY, P.y), above: this.airMax - this.launchY, vert: this.vert, surf });
-    this.soften(p0, q0); this.visOff.multiplyScalar(0.6); this.popped = false; this.hopping = false; this.vert = false; this.yawRate = 0;
+    this.emit('land', { air, vn, clean, slip, spin: Math.round(Math.abs(spin) / Math.PI), fs: spin * (this.goofy ? -1 : 1) * this.launchTs > 0, popped: this.popped, nollie: this.nollie, sw: this.launchTs < 0, hop: this.hopping, foot: this.plantK, caveman: this.caveman, from: this.launch, at: P.clone(), height: this.airMax - Math.min(this.launchY, P.y), above: this.airMax - this.launchY, vert: this.vert, surf });
+    this.soften(p0, q0); this.visOff.multiplyScalar(0.6); this.popped = false; this.hopping = false; this.vert = false; this.yawRate = 0; this.plantK = null; this.caveman = false; if (surf !== undefined) this.boardRoll = 0;
   }
 
   // ---------- grinding ----------
   tryGrind(inp, dt) {
     const { P, V, assist: A, rails } = this; if (this.airT < 0.07 || this.body) return false;
     const vh = Math.hypot(V.x, V.z); if (vh < 0.9) return false;
-    let best = null, bd = 1e9, mag = null, md = 1e9, guide = null;
+    this.railT = (this.railT || 0) - dt; let best = null, bd = 1e9, mag = null, md = 1e9, guide = null;
     for (const i of rails.near(P.x, P.z)) {
       const s = rails.segs[i]; if (s.r.id === this.lastRail && this.sinceRail < 0.4) continue;
       v1.copy(s.b).sub(s.a); const L = v1.length(); v1.divideScalar(L);
@@ -378,6 +387,8 @@ export class Skater {
       if (t < -0.12 || t > L + 0.12) continue; const tc = clamp(t, 0, L), qx = s.a.x + v1.x * tc, qy = s.a.y + v1.y * tc, qz = s.a.z + v1.z * tc;
       const lat = Math.hypot(P.x - qx, P.z - qz), dyy = P.y - qy; const cosA = Math.abs(hx2) / (vh * fl);
       if (s.r.kind === 'coping') { if (this.vert && Math.abs(va) < Math.max(1.2, Math.abs(V.y) * 0.8)) continue; if (cosA < 0.45) continue; }
+      else if (lat < 0.8 && dyy > -0.3 && dyy < 1.2) this.railT = 0.1;
+      if (s.r.kind === 'coping') { /* checked above */ }
       else if (cosA < (A === ASSIST.hard ? 0.72 : 0.5)) continue;
       const rel = V.y - va * v1.y; // vertical speed relative to a sloped rail
       if (lat < A.snap && dyy < 0.06 + A.snap * 0.25 && dyy > -0.2 && rel < 1.4) { const d = lat + Math.abs(dyy); if (d < bd) { bd = d; best = { s, tc, va }; } }
@@ -396,6 +407,7 @@ export class Skater {
   }
   heightOver(s) { const mx = (s.a.x + s.b.x) / 2, mz = (s.a.z + s.b.z) / 2, y = (s.a.y + s.b.y) / 2; const o = s.r.out || v4.set(s.b.z - s.a.z, 0, s.a.x - s.b.x).normalize(); return this.col.ray(mx + o.x * 0.3, y + 0.1, mz + o.z * 0.3, 0, -1, 0, 5, hy) ? y - hy.p.y : 5; }
   lockGrind({ s, tc, va }, inp) {
+    let dark = false; if (this.flip && inp.hold && Math.abs(this.flip.d.flip) === 1 && this.flip.p > 0.22 && this.flip.p < 0.8) { dark = true; this.boardRoll = Math.sign(this.flip.d.flip); this.flip = null; } // thumb kept down: land it upside down
     if (this.flip) { if (this.flip.p >= this.assist.flipDone * 0.8) this.catchFlip(); else { this.flip = null; this.bail('Landed on the board', 5); return true; } }
     const { P, V, F, U } = this, p0 = this.outP.clone(), q0 = this.outQ.clone(), r = s.r; let sAt = r.cum[s.i] + tc; if (!r.closed) sAt = clamp(sAt, 0.01, r.len - 0.01);
     const t = v1.copy(s.b).sub(s.a).normalize(), dir = va > 0 ? 1 : -1, rel = Math.max(0, -(V.y - va * t.y));
@@ -403,16 +415,16 @@ export class Skater {
     const side = Math.sign(t.z * v2.x - t.x * v2.z) || 1, chest = v3.copy(this.R).multiplyScalar(this.goofy ? -1 : 1), across = v4.set(t.z, 0, -t.x);
     const fs = chest.dot(across) * -side > 0, flat = v5.copy(t).setY(0).normalize(), al = Math.abs(F.dot(flat));
     this.spinName = Math.round(Math.abs(this.spinAcc) / Math.PI * 2) / 2;
-    const slide = al < 0.72; this.gr = { r, s: sAt, dir, v: Math.abs(va) * 0.985, t: 0, dist: 0, kind: null, slide, side, fs, yaw: 0, start: P.clone() };
+    const slide = al < 0.72 || dark; this.gr = { dark, r, s: sAt, dir, v: Math.abs(va) * 0.985, t: 0, dist: 0, kind: null, slide, side, fs, yaw: 0, start: P.clone() };
     this.mode = 'grind'; this.sinceRail = 0; this.lastRail = r.id; this.grab = -1; this.bal = (Math.random() - 0.5) * 0.12; this.balV = 0; this.compress = clamp(0.25 + rel * 0.08, 0.25, 0.8); this.vert = false; this.pushT = -1; this.yawRate = 0;
     if (this.grab >= 0) this.grab = -1;
     U.copy(UP).addScaledVector(t, -t.y).normalize(); this.basis(); this.pickGrind(inp, true); this.placeGrind(1); this.soften(p0, q0);
     this.emit('grindStart', { kind: this.gr.kind, name: this.grindName(), rail: r, spin: Math.floor(Math.abs(this.spinAcc) / Math.PI + 0.35), popped: this.popped, vn: rel }); this.spinAcc = 0; this.popped = false; return true;
   }
-  grindName() { const g = this.gr, d = GRINDS[g.kind]; return (d.slide || g.kind === 'smith' || g.kind === 'feeble' || g.kind === 'crook' ? (g.fs ? 'FS ' : 'BS ') : '') + d.name; }
+  grindName() { const g = this.gr, d = GRINDS[g.kind]; if (g.dark) return 'Darkslide'; return (d.slide || g.kind === 'smith' || g.kind === 'feeble' || g.kind === 'crook' ? (g.fs ? 'FS ' : 'BS ') : '') + d.name; }
   pickGrind(inp, first) {
-    const g = this.gr, ledge = g.r.kind !== 'rail'; let k = g.kind;
-    if (inp.hold && this.holdT > 0.08 && Math.hypot(inp.hx, inp.hy) > 0.45) {
+    const g = this.gr, ledge = g.r.kind !== 'rail'; let k = g.kind; if (g.dark && !first) return;
+    if (!g.dark && inp.hold && this.holdT > 0.08 && Math.hypot(inp.hx, inp.hy) > 0.45) {
       const o = Math.round(Math.atan2(inp.hx, inp.hy) / (Math.PI / 4)); // 0 up .. +-4 down
       k = o === 0 ? 'nose' : Math.abs(o) === 1 ? 'crook' : Math.abs(o) === 2 ? (ledge ? (o < 0 ? 'noses' : 'tails') : (o < 0 ? 'board' : 'lip')) : Math.abs(o) === 3 ? (o < 0 ? 'smith' : 'feeble') : 'fiveo';
     } else if (first) k = g.slide ? (ledge ? (this.F.dot(v1.set(-(g.r.pts[1].z - g.r.pts[0].z), 0, g.r.pts[1].x - g.r.pts[0].x)) * g.side > 0 ? 'tails' : 'noses') : (this.spinName >= 1.5 ? 'lip' : 'board')) : 'fifty';
@@ -440,10 +452,12 @@ export class Skater {
     if (g.v < 0.45) { const o = r.out && r.kind !== 'coping' ? r.out : v3.copy(r.out || this.R); this.leaveGrind(); this.V.addScaledVector(o, 1.1); this.V.y += 0.5; }
   }
   leaveGrind() {
-    const g = this.gr; this.P.addScaledVector(this.U, 0.07); this.emit('grindEnd', { t: g.t, dist: g.dist, rail: g.r, kind: g.kind });
+    const g = this.gr; this.P.addScaledVector(this.U, 0.07); this.emit('grindEnd', { t: g.t, dist: g.dist, rail: g.r, kind: g.kind, dark: g.dark });
     this.gr = null; this.sinceRail = 0; this.ts = this.V.dot(this.F) >= 0 ? 1 : -1; this.goAir(false); this.airT = 0.0; this.popped = false; this.predict(); this.airTotal = this.land.t;
+    if (g.dark) this.flip = { id: 'dark', d: { name: '', flip: 0.5 * this.boardRoll, shove: 0, quiet: true, pts: 0 }, t: 0, p: 0, dur: clamp(this.land.t - 0.05, 0.12, 0.3), late: false };
   }
 
-  bail(why, v, n) { if (this.mode === 'bail') return; this.mode = 'bail'; this.bailInfo = { why, v, n }; this.flip = null; this.body = null; this.emit('bail', { why, v }); }
+  bail(why, v, n) { if (this.mode === 'bail') return; this.mode = 'bail'; this.bailInfo = { why, v, n }; this.flip = null; this.body = null; this.plant = null; this.hip = null; this.tow = null; this.emit('bail', { why, v }); }
 }
+Object.defineProperties(Skater.prototype, Object.getOwnPropertyDescriptors(moves));
 const GRS = [[0.62, 0.2], [1.15, 0.22]], AIRS = [[0.24, 0.2], [0.85, 0.22], [1.35, 0.2]];

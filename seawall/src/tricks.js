@@ -12,6 +12,7 @@ export const FLIPS = {
   tre: { name: '360 Flip', flip: 1, shove: 2, pts: 400 },
   laser: { name: 'Laser Flip', flip: -1, shove: -2, pts: 450 },
   shove360: { name: '360 Shove-it', flip: 0, shove: 2, pts: 260 },
+  finger: { name: 'Fingerflip', flip: 1, shove: 0, pts: 380 },
   fsshove360: { name: 'FS 360 Shove-it', flip: 0, shove: -2, pts: 260 },
 };
 export const DOUBLE = { kickflip: { name: 'Double Kickflip', flip: 2, shove: 0, pts: 380 }, heelflip: { name: 'Double Heelflip', flip: -2, shove: 0, pts: 380 } };

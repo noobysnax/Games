@@ -20,6 +20,8 @@ export class Sound {
   push() { this.burst(700, 0.6, 0.13, 0.26, 'bandpass', 1500); } lock(metal) { if (metal) { this.tone(1840, 1790, 0.10, 0.22, 'triangle'); this.tone(2930, 2890, 0.06, 0.16, 'sine'); } this.burst(metal ? 3000 : 1300, 2, 0.5, 0.07); }
   slam(v) { const g = clamp(v / 10, 0.3, 1); this.burst(260, 0.8, 0.9 * g, 0.16, 'lowpass', 90); this.tone(95, 42, 0.7 * g, 0.16); this.burst(1200, 0.6, 0.2 * g, 0.12); } clack() { this.burst(1700 + Math.random() * 900, 3, 0.2, 0.05); this.tone(420, 260, 0.12, 0.05, 'triangle'); } bump(v) { this.burst(500, 1.2, clamp(v * 0.09, 0.05, 0.4), 0.05); }
   chime(k = 0) { const N = [523, 659, 784, 1047, 1319]; for (let i = 0; i < 3 + k; i++) this.tone(N[i % 5], 0, 0.10, 0.42, 'sine', null, this.ctx ? this.ctx.currentTime + i * 0.075 : 0); } splash() { this.burst(900, 0.4, 0.9, 0.9, 'lowpass', 240); }
+  honk(d = 0) { const g = 0.16 * clamp(1 - d / 45, 0, 1); if (g > 0.01) for (const f of [392, 494]) { this.tone(f, f * 0.99, g, 0.34, 'sawtooth'); } } hey(d = 0) { const g = 0.2 * clamp(1 - d / 20, 0, 1); this.tone(260 + Math.random() * 120, 190, g, 0.2, 'sawtooth'); this.burst(900, 3, g * 0.6, 0.16, 'bandpass', 600); }
+  foot(v, surf) { this.burst(surf === SURF.GRASS ? 700 : surf === SURF.WOOD ? 320 : 480, 1.1, clamp(0.05 + v * 0.05, 0.05, 0.5), 0.06, 'bandpass', 180); } revert() { this.burst(2600, 1.2, 0.42, 0.24, 'bandpass', 1300); }
   tick() { this.tone(880, 0, 0.05, 0.05, 'sine'); }
   update(s, dt, live) {
     if (!this.ctx || this.ctx.state !== 'running') return; const sp = s.speed, gnd = live && s.mode === 'ground', gr = live && s.mode === 'grind', rough = s.surf === SURF.ASPHALT ? 1.5 : s.surf === SURF.WOOD ? 0.8 : s.surf === SURF.GRASS ? 0.5 : 1;
