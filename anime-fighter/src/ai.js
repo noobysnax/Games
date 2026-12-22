@@ -8,9 +8,9 @@ import { emptyInput, STAGE_W, EX_COST, BURST_COST } from './sim.js';
 // tech: chance to break a throw by pressing H in time.
 export const LEVELS = {
   easy:   { expect: 0.06, react: 34, block: 0.2, aggr: 0.36, combo: 0.05, special: 0.05, superUse: 0.3,  antiAir: 0.12, throwP: 0.06, punish: 0.12, idle: 0.7,  guard: 0.05, reversal: 0.03, preBlock: 0.02, tech: 0.05, mix: 0.05, height: 0.2, ex: 0.05, burst: 0.05, perfect: 0, air: 0.1, wake: 0.1 },
-  normal: { expect: 0.55, react: 16, block: 0.55,  aggr: 0.55, combo: 0.5,  special: 0.25, superUse: 0.7,  antiAir: 0.6, throwP: 0.25, punish: 0.6,  idle: 0.12, guard: 0.75, reversal: 0.5,  preBlock: 0.6, tech: 0.4, mix: 0.3, height: 0.75, ex: 0.3, burst: 0.35, perfect: 0.05, air: 0.3, wake: 0.3 },
-  hard:   { expect: 0.6, react: 10, block: 0.78, aggr: 0.7,  combo: 0.9,  special: 0.35, superUse: 0.95, antiAir: 0.75, throwP: 0.45, punish: 0.9,  idle: 0.03, guard: 0.75, reversal: 0.7,  preBlock: 0.6, tech: 0.7, mix: 0.5, height: 0.85, ex: 0.6, burst: 0.7, perfect: 0.14, air: 0.45, wake: 0.5 },
-  boss:   { expect: 0.85, react: 7,  block: 0.92, aggr: 0.8,  combo: 1.0,  special: 0.4,  superUse: 1.0,  antiAir: 0.85, throwP: 0.5,  punish: 0.95, idle: 0.0,  guard: 0.8,  reversal: 0.8,  preBlock: 0.7, tech: 0.8, mix: 0.6, height: 0.92, ex: 0.75, burst: 0.85, perfect: 0.3, air: 0.5, wake: 0.6 },
+  normal: { expect: 0.72, react: 16, block: 0.55,  aggr: 0.55, combo: 0.5,  special: 0.25, superUse: 0.7,  antiAir: 0.6, throwP: 0.25, punish: 0.68,  idle: 0.12, guard: 0.75, reversal: 0.5,  preBlock: 0.6, tech: 0.4, mix: 0.3, height: 0.92, ex: 0.3, burst: 0.35, perfect: 0.05, air: 0.3, wake: 0.3 },
+  hard:   { expect: 0.85, react: 10, block: 0.86, aggr: 0.7,  combo: 0.9,  special: 0.35, superUse: 0.95, antiAir: 0.75, throwP: 0.45, punish: 0.9,  idle: 0.03, guard: 0.75, reversal: 0.7,  preBlock: 0.72, tech: 0.7, mix: 0.5, height: 0.85, ex: 0.6, burst: 0.7, perfect: 0.14, air: 0.45, wake: 0.5 },
+  boss:   { expect: 0.92, react: 7,  block: 0.92, aggr: 0.8,  combo: 1.0,  special: 0.4,  superUse: 1.0,  antiAir: 0.85, throwP: 0.5,  punish: 0.95, idle: 0.0,  guard: 0.8,  reversal: 0.8,  preBlock: 0.8, tech: 0.8, mix: 0.6, height: 0.92, ex: 0.75, burst: 0.85, perfect: 0.3, air: 0.5, wake: 0.6 },
 };
 
 // Per-style habits, so opponents feel different to fight
@@ -22,7 +22,7 @@ const STYLE = {
 };
 
 export function createAI(level = 'normal') {
-  return { level, cfg: LEVELS[level] || LEVELS.normal, plan: [], hist: [], think: 0, pressure: [], contacts: [], projTimes: [], habit: {}, lastState: 'idle' };
+  return { level, cfg: LEVELS[level] || LEVELS.normal, plan: [], hist: [], think: 0, pressure: [], contacts: [], projTimes: [], habit: {}, jabs: [], lastState: 'idle' };
 }
 
 function snap(f) {
@@ -37,7 +37,13 @@ function moveReach(mv) {
 }
 
 export function aiInput(m, side, ai) {
-  const inp = think(m, side, ai);
+  let inp = think(m, side, ai);
+  // Idle next to someone who keeps jabbing? Keep the guard up instead.
+  const f = m.p[side], o = m.p[1 - side];
+  if (ai.jabs.length >= 5 && m.phase === 'fight' && ['idle', 'walk'].includes(f.state) && Math.abs(o.x - f.x) < 125 && !Object.values(inp).some(v => v) && (o.state !== 'attack' || o.mf < o.move.startup + o.move.active)) {
+    if (ai.idleGuard === undefined || m.frame % 20 === 0) ai.idleGuard = m.rng() < ai.cfg.expect;
+    if (ai.idleGuard) inp = { ...inp, block: true, down: ai.jabs.filter(j => j[1]).length * 2 > ai.jabs.length };
+  }
   // The CPU only gets perfect guards when its level says so, never by accident of reaction timing
   if (inp.block) { if (!ai.guarding) ai.soft = m.rng() > ai.cfg.perfect; if (ai.soft) inp.soft = true; ai.guarding = true; } else ai.guarding = false;
   return inp;
@@ -74,9 +80,12 @@ function think(m, side, ai) {
 
   // Remember which specials the opponent leans on: seeing the same one twice in ten seconds teaches the CPU to wait for it
   if (o.state === 'attack' && o.move?.special && !o.move.super && !o.move.proj && o.mf < (ai.seenMf ?? 99)) (ai.habit[o.move.id] ||= { mv: o.move, t: [] }).t.push(m.frame);
+  if (o.state === 'attack' && ['L1', 'CL'].includes(o.move?.id) && o.mf < (ai.seenMf ?? 99)) ai.jabs.push([m.frame, o.move.id === 'CL']);
+  while (ai.jabs.length && m.frame - ai.jabs[0][0] > 600) ai.jabs.shift();
   ai.seenMf = o.state === 'attack' ? o.mf : 99;
   let habit = null; for (const k in ai.habit) { const h = ai.habit[k]; while (h.t.length && m.frame - h.t[0] > 600) h.t.shift(); if (h.t.length >= (h.mv.kind === 'rising' || h.mv.kind === 'grab' ? 2 : 5) && h.mv.kind !== 'counter' && (!habit || h.t.length > habit.t.length)) habit = h; }
 
+  const lows = ai.jabs.filter(j => j[1]).length; const masher = ai.jabs.length >= 5;
   const wary = habit ? Math.min(0.97, c.expect * habit.t.length / (habit.mv.kind === 'grab' ? 1.6 : 3)) : 0;
 
   // Track the opponent's projectile spam
@@ -121,8 +130,9 @@ function think(m, side, ai) {
     } else if (pressured && r() < c.reversal) {
       const s2 = f.moves.S2;
       const rr = r();
-      if (s2 && s2.invuln && f.cd <= 0 && rr < 0.3) press('special', { down: true }, 14); // invulnerable reversal
-      else if (rr < 0.75 && habit?.mv.kind !== 'rising') press('light', {}, 6); // fastest normal beats the next mashed jab
+      if (masher && f.meter >= EX_COST && f.meter < 100 && r() < c.ex) press('super', s2?.kind === 'rising' ? { down: true } : {}, 16);
+      else if (s2 && s2.invuln && s2.kind !== 'counter' && f.cd <= 0 && rr < 0.3) press('special', { down: true }, 14); // invulnerable reversal
+      else if (rr < (masher ? 0.4 : 0.75) && habit?.mv.kind !== 'rising') press('light', {}, 6); // fastest normal beats the next mashed jab
       else holdBlock(12);
     } else if (r() < c.guard) {
       holdBlock(10 + Math.floor(r() * 12));
@@ -138,6 +148,7 @@ function think(m, side, ai) {
     const pi = ai.plan[0].inp;
     if (!pi.light && !pi.heavy && !pi.special && !pi.super && !pi.block) ai.plan = [];
   }
+  if (masher && ai.plan.length && f.state !== 'attack' && dist < 175) { const pi = ai.plan[0].inp; if (pi[toward] && !pi.light && !pi.heavy && !pi.special && !pi.super && r() < c.expect) ai.plan = []; }
   // Keep executing the current plan
   if (ai.plan.length) return runPlan();
   const busy = !['idle', 'walk', 'crouch', 'land', 'jump'].includes(f.state);
@@ -192,6 +203,14 @@ function think(m, side, ai) {
   if (habit && habit.mv.kind !== 'grab' && f.y <= 0 && opp.y <= 0 && ['idle', 'walk', 'dash', 'crouch', 'getup'].includes(opp.state) && dist < moveReach(habit.mv) + 50 && r() < wary) {
     holdBlock(9);
     return { ...emptyInput(), block: true, [away]: true };
+  }
+  // Someone mashing jabs: guard inside their range, swing the longer heavy from outside it, never walk into it
+  if (masher && f.y <= 0 && opp.y <= 0 && dist < 175 && ['idle', 'walk', 'crouch', 'dash', 'attack', 'land'].includes(opp.state) && r() < c.expect) {
+    const reach = f.moves.H.box.x + f.moves.H.box.w + (f.moves.H.lunge || 0) * f.moves.H.active + 25;
+    const open = opp.state === 'attack' && opp.mf >= opp.move.startup + opp.move.active - 1;
+    if (dist > 108 && dist < reach && r() < 0.5) { press('heavy', {}, 12); return runPlan(); }
+    if (dist <= 108 && open && r() < c.punish * 0.4) { comboString(ai, f, c, r, toward); return runPlan(); }
+    const g = { block: true, [away]: true, down: lows * 2 > ai.jabs.length && r() < c.height }; push(g, 6); return { ...emptyInput(), ...g };
   }
   // Specials announce themselves (aura flash + name callout on frame 1), so they are read faster than normals.
   const oq = ai.hist[Math.max(0, ai.hist.length - 1 - Math.round(c.react * 0.6))];
@@ -260,7 +279,7 @@ function think(m, side, ai) {
   if (f.meter >= EX_COST && f.meter < 90 && hasProj && dist > 240 && r() < c.ex * 0.05) { press('super', {}, 18); return emptyInput(); }
   if (dist < 115) {
     const rr = r();
-    const grab = f.moves.S.kind === 'grab' && f.cd <= 0;
+    const grab = f.moves.S.kind === 'grab' && f.cd <= 0 && !f.grabCd;
     if (rr < c.throwP * 0.5 * st.grab && opp.state !== 'jump') { if (grab && r() < 0.65) press(f.meter >= EX_COST && r() < c.ex * 0.4 ? 'super' : 'special', {}, 18); else press('heavy', { [toward]: true }, 14); }
     else if (r() < c.mix * 0.3) lowOrHigh(ai, f, c, r, toward);
     else if (rr < 0.15 + (1 - c.aggr) * 0.25) { push({ [away]: true }, 10 + Math.floor(r() * 12)); }

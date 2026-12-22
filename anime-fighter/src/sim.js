@@ -39,7 +39,7 @@ function makeFighter(id, side, boss = false) {
   return {
     id: def.id, def, side, boss, moves: buildMoves(def, { dmgMul: boss ? 1.1 : 1 }),
     maxHp: hp, hp, trailHp: hp,
-    meter: 0, guard: GUARD_MAX, guardT: 0, guardPress: -99, guardPrev: -99, burstUsed: false, lag: false, armor: 0, wallPending: false, wallUsed: false,
+    meter: 0, guard: GUARD_MAX, guardT: 0, guardPress: -99, guardPrev: -99, burstUsed: false, lag: false, grabCd: 0, armor: 0, wallPending: false, wallUsed: false,
     x: side === 0 ? STAGE_W / 2 - 170 : STAGE_W / 2 + 170, y: 0, vx: 0, vy: 0,
     facing: side === 0 ? 1 : -1, state: 'idle', timer: 0, move: null, mf: 0,
     hitsDone: 0, lastHit: -99, moveHit: false, moveBlocked: false, airUsed: false,
@@ -74,7 +74,7 @@ function resetRound(m) {
       hp: f.maxHp, trailHp: f.maxHp, x: i === 0 ? STAGE_W / 2 - 170 : STAGE_W / 2 + 170, y: 0, vx: 0, vy: 0,
       facing: i === 0 ? 1 : -1, state: 'idle', timer: 0, move: null, mf: 0, invuln: 0, combo: 0, comboDmg: 0,
       juggles: 0, flash: 0, buf: {}, dashT: 0, cd: 0, blocking: false, crouch: false,
-      guard: GUARD_MAX, guardT: 0, burstUsed: false, lag: false, armor: 0, wallPending: false, wallUsed: false, airDashed: false, airUsed: false,
+      guard: GUARD_MAX, guardT: 0, burstUsed: false, lag: false, grabCd: 0, armor: 0, wallPending: false, wallUsed: false, airDashed: false, airUsed: false,
     });
   });
   m.projectiles.length = 0;
@@ -100,8 +100,9 @@ function startMove(m, f, id) {
     emit(m, { type: 'ex', side: f.side, name: mv.name, id: f.id, fx: mv.fx });
   } else if (mv.special) {
     if (f.cd > 0) return false;
+    if (mv.kind === 'grab') { if (f.grabCd > 0) { if (f.prev.special && f.buf.special === undefined) emit(m, { type: 'notReady', side: f.side }); return false; } f.grabCd = 84; }
     if (mv.kind === 'projectile' && m.projectiles.some(p => p.owner === f.side && !p.dead && p.kind === mv.proj.kind)) return false;
-    f.cd = mv.kind === 'projectile' ? 48 : mv.kind === 'grab' ? 84 : 32; f.stats.specials++; // projectiles recharge slower (anti-spam)
+    f.cd = mv.kind === 'projectile' ? 48 : 32; f.stats.specials++; // projectiles recharge slower (anti-spam)
     emit(m, { type: 'special', side: f.side, name: mv.name, id: f.id, fx: mv.fx || mv.proj?.kind });
   }
   f.state = 'attack'; f.move = mv; f.mf = 0; f.hitsDone = 0; f.lastHit = -99; f.moveHit = false; f.moveBlocked = false;
@@ -254,7 +255,7 @@ function applyHit(m, atk, def, h, inpDef, hx, hy, isProj, hitIdx = 0) {
   atk.stats.hits++; atk.stats.dmg += dmg;
   atk.stats.maxCombo = Math.max(atk.stats.maxCombo, def.combo);
   const surge = f => (f.hp / f.maxHp < 0.25 ? 1.4 : 1); // last-stand: meter builds faster when nearly beaten
-  if (!h.super && !h.ex) atk.meter = Math.min(100, atk.meter + Math.max(3, dmg * 0.11) * surge(atk));
+  if (!h.super && !h.ex) atk.meter = Math.min(100, atk.meter + Math.max(2.2, dmg * 0.09) * surge(atk));
   def.meter = Math.min(100, def.meter + dmg * 0.07 * surge(def));
   const power = h.super ? 3 : dmg >= 70 ? 2 : dmg >= 40 ? 1 : 0;
   m.hitstop = Math.max(m.hitstop, [4, 6, 9, 11][power]);
@@ -299,6 +300,7 @@ function updateFighter(m, f, opp, inp) {
   if (f.invuln > 0) f.invuln--;
   if (f.flash > 0) f.flash--;
   if (f.cd > 0) f.cd--;
+  if (f.grabCd > 0) f.grabCd--;
   if (f.lag && f.state !== 'jump' && f.state !== 'land') f.lag = false; // thrown, hit or otherwise interrupted: the missed-uppercut penalty is over
   f.anim++;
   const fr = m.frame;
@@ -540,7 +542,7 @@ function updateAttack(m, f, opp, inp) {
   }
   if (mv.kind === 'slam' && f.mf === startup) { m.shake = Math.max(m.shake, 8); emit(m, { type: 'quake', side: f.side, x: f.x }); }
   if ((mv.kind === 'projectile' || mv.kind === 'strike') && f.mf === startup) spawnProjectile(m, f, opp, mv);
-  if (inActive && mv.box) {
+  if (inActive && mv.box && mv.kind !== 'counter') { // a counter stance only answers an attack, it never strikes first
     const hits = mv.hits || 1;
     const interval = mv.hitInterval || 99;
     if (f.hitsDone < hits && (f.hitsDone === 0 || f.mf - f.lastHit >= interval)) {

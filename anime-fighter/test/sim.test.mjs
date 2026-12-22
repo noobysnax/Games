@@ -275,6 +275,9 @@ test('burst pressed during a heavy hit freeze still comes out', () => {
 test('no light-attack loop holds a cornered opponent for ever', () => {
   for (const d of ROSTER) for (const down of [false, true]) for (const gap of [9, 12, 15, 18, 21]) { const m = createMatch({ p1: d.id, p2: 'orrel' }); toFight(m); m.p[0].x = 1450; m.p[1].x = 1540; const l = evs(m, 1200, i => ({ right: !down, down, light: i % gap < 2 }), { block: true }); const top = Math.max(0, ...l.filter(e => e.type === 'hit' && e.side === 1).map(e => e.combo)); assert.ok(top <= 16, `${d.id} ${down} every ${gap}: ${top} hits`); }
 });
+test('a counter stance never hits someone who is not attacking', () => {
+  for (const id of ['orrel', 'lumen']) for (const ex of [false, true]) { const m = ready({ p1: id }); m.p[0].meter = 60; evs(m, 60, i => ({ down: i < 4, [ex ? 'super' : 'special']: i < 2 })); assert.equal(m.p[1].hp, m.p[1].maxHp, id); }
+});
 test('air dash moves a jumping fighter without landing', () => {
   const m = ready({}); m.p[0].x = 500; m.p[1].x = 1200; const l = evs(m, 40, i => ({ up: i < 3, dash: i === 14 ? 1 : 0 })); assert.ok(has(l, 'airdash', 0)); assert.ok(m.p[0].x > 600, `x ${m.p[0].x}`);
 });

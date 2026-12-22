@@ -6,7 +6,7 @@ export const TRIALS = {
   vesper: ["L1 L2 L3","L1 L2 L3 S","LH J JL JH","CL L2 L3 H S","L1 L2 LH J JL JS"],
   moss: ["L1 L2 L3","L1 L2 L3 S","LH J JL JH","CL L2 L3 H S","L1 L2 LH J JL JS","LH X"],
   halla: ["L1 L2 L3","L1 L2 L3 S","LH J JL JH","CL L2 L3 H S","L1 L2 LH J JL JS","L1 L2 L3 H X"],
-  lumen: ["L1 L2 L3","L1 L2 L3 S","LH J JL JH","CL L2 L3 H S","L1 L2 LH J JL JS","L1 L2 L3 S2 X"],
+  lumen: ["L1 L2 L3","L1 L2 L3 S","LH J JL JH","CL L2 L3 H S","L1 L2 LH J JL JS","LH X"],
   dune: ["L1 L2 L3","L1 L2 L3 S","LH J JL JH","CL L2 L3 H S","L1 L2 LH J JL JS","L1 L2 L3 S X"],
   gantry: ["L1 L2 L3","L1 L2 L3 S2","LH J JL JH","CL L2 L3 H","L1 L2 LH J JL JH"],
   ashgar: ["L1 L2 L3","L1 L2 L3 S","LH J JL JH","CL L2 L3 H S","L1 L2 LH J JL JS","LH X"],
