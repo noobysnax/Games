@@ -6,8 +6,8 @@ import { FLIPS, DOUBLE, GRABS, GRINDS, grabFor } from './tricks.js';
 
 export const STEP = 1 / 120;
 export const TUNE = {
-  g: 10.6, popMin: 3.1, popMax: 4.35, pushMax: 8.4, pushAcc: 7.2, pushPeriod: 0.92, brake: 6.5,
-  roll: 0.13, drag: 0.0032, turnMax: 2.9, latAcc: 11.5, pump: 0.085, pumpCap: 13.2,
+  g: 10.6, popMin: 3.1, popMax: 4.35, pushMax: 8.4, pushAcc: 10.4, pushPeriod: 0.78, brake: 6.5,
+  roll: 0.13, drag: 0.0032, turnMax: 3.1, latAcc: 13.5, pump: 0.085, pumpCap: 13.2,
   spin: 5.6, spinVert: 6.6, wheelbase: 0.22, vmax: 24,
 };
 export const ASSIST = {
@@ -40,15 +40,15 @@ export class Skater {
   basis() { this.F.addScaledVector(this.U, -this.F.dot(this.U)); if (this.F.lengthSq() < 1e-8) this.F.set(this.U.y, -this.U.x, 0.01).normalize(); this.F.normalize(); this.R.crossVectors(this.F, this.U).normalize(); }
   calcQ() { m1.makeBasis(this.R, this.U, v1.copy(this.F).negate()); this.q.setFromRotationMatrix(m1); }
   emit(type, o) { this.ev.push({ type, ...o }); }
-  // absorb a jump in the simulated pose into a decaying visual offset
-  soften(p0, q0) { this.visOff.add(v1.copy(p0).sub(this.P)); if (this.visOff.length() > 0.9) this.visOff.setLength(0.9); this.calcQ(); q1.copy(this.q).invert().multiply(q0); this.visQ.premultiply(q1); }
+  // absorb a jump in the simulated pose into a decaying visual offset. p0 and q0 are what was last drawn, so this replaces the old offset
+  soften(p0, q0) { this.visOff.copy(p0).sub(this.P); if (this.visOff.length() > 0.9) this.visOff.setLength(0.9); this.calcQ(); q1.copy(this.q).invert().multiply(q0); this.visQ.copy(q1).normalize(); }
 
   step(inp) {
     const dt = STEP, T = TUNE;
     this.prevP.copy(this.P); this.calcQ(); this.prevQ.copy(this.q);
     this.pOutP = this.pOutP || new Vector3(); this.pOutQ = this.pOutQ || new Quaternion(); this.pOutP.copy(this.outP); this.pOutQ.copy(this.outQ);
     this.popT += dt; this.dropT += dt; this.landT += dt; this.sinceRail += dt; this.compress = Math.max(0, this.compress - dt * 2.6);
-    this.steer = damp(this.steer, inp.sx, 14, dt);
+    this.steer = damp(this.steer, inp.sx, 20, dt);
     const ry = inp.ry ?? inp.sy; if (Math.abs(ry) < 0.4) this.stickFresh = true;
     for (const e of inp.events) this.command(e, inp);
     inp.events.length = 0;
@@ -86,11 +86,14 @@ export class Skater {
     if (!coyote) this.goAir(steep);
     if (steep && this.vert) this.setVert(inp);
     this.popped = true; this.popT = 0; this.popEnd = (e.nollie ? -1 : 1) * this.ts; this.nollie = !!e.nollie; this.manual = 0; this.pushT = -1; this.pushing = false;
-    if (Math.abs(inp.sx) > 0.3 && !steep) this.yawRate = -inp.sx * T.spin * 0.85; // wind-up
+    if (Math.abs(inp.sx) > 0.4 && !steep && !this.carried(inp.sx)) this.yawRate = -inp.sx * T.spin * 0.85; // wind-up
     this.predT = 0; this.predict(); this.airTotal = this.land.t;
     this.emit('pop', { nollie: e.nollie, sw: this.ts < 0, surf: this.surf, power: pw });
   }
+  // The steer you were already holding when you left the ground is a carve, not a spin. Push further, or full over, to spin.
+  carried(sx) { const c = this.sx0; if (c && sx * c > 0 && Math.abs(sx) < Math.min(0.95, Math.abs(c) + 0.3)) return true; this.sx0 = 0; return false; }
   goAir(steep) {
+    this.sx0 = Math.abs(this.steer) > 0.05 ? this.steer : 0;
     if (this.mode !== 'air') { this.airT = 0; this.gN.copy(this.U); this.launchY = this.P.y; this.airMax = this.P.y; this.spinAcc = 0; this.popped = false; this.nollie = false; this.launch = this.P.clone(); this.launchTs = this.ts; }
     this.mode = 'air'; this.vert = !!steep; this.manual = 0; this.body = null; this.grab = -1; this.grabT = 0; this.stickFresh = false; this.hopping = false; this.pushT = -1; this.pushing = false; this.brakeA = 0; this.slide = 0; this.predT = 0; this.transfer = false; this.yawRate = 0;
   }
@@ -146,7 +149,7 @@ export class Skater {
       if (this.pushT > 0.22 && this.pushT < 0.6) { const h = Math.sin((this.pushT - 0.22) / 0.38 * Math.PI); if (sp < want + 1.2) { v1.copy(sp > 0.3 ? v2.copy(V).normalize() : v2.copy(F).multiplyScalar(this.ts)); V.addScaledVector(v1, T.pushAcc * h * dt * clamp(1.25 - sp / (T.pushMax * 1.25), 0.25, 1) * 1.6); } if (!this.pushHit) { this.pushHit = true; this.emit('push', { surf: this.surf }); } }
       this.pushing = true;
       if (this.pushT >= 1 || inp.hold || this.manual || !flatish && this.pushT < 0.2) { this.pushT = -1; this.pushRest = sp > want * 0.75 ? 0.25 : 0.02; }
-    } else if (want && sp < want - 0.5 && flatish && !inp.hold && !this.manual && this.landT > 0.25 && (this.pushRest = (this.pushRest || 0) - dt) <= 0) { this.pushT = 0; this.pushHit = false; if (sp < 0.4 && this.ts < 0) this.ts = 1; }
+    } else if (want && sp < want - 0.5 && flatish && !inp.hold && !this.manual && this.landT > 0.12 && (this.pushRest = (this.pushRest || 0) - dt) <= 0) { this.pushT = 0; this.pushHit = false; if (sp < 0.4 && this.ts < 0) this.ts = 1; }
     const br = inp.sy < -0.45 && !this.manual; this.brakeA = damp(this.brakeA, br ? 1 : 0, 10, dt);
     if (br) { sp = V.length(); if (sp > 0.02) V.setLength(Math.max(0, sp - T.brake * dt * (0.55 + 0.45 * Math.min(1, sp / 5)))); }
     this.slide = damp(this.slide, br && sp > 3.2 && flatish ? 1 : 0, br ? 12 : 9, dt);
@@ -256,7 +259,9 @@ export class Skater {
       const [h, r] = hs[k]; let bd = 0, bn = null, by = 0;
       col.sphere(P.x + U.x * h, P.y + U.y * h, P.z + U.z * h, r, (d, x, y, z, s, px, py) => { if (s === SURF.STAIRS) return; if (x * U.x + y * U.y + z * U.z > 0.5 || y > 0.75) return; if (d > bd) { bd = d; bn = [x, y, z]; by = py; } });
       if (!bn) continue;
-      v3.set(bn[0], bn[1], bn[2]); const vn = -V.dot(v3);
+      v3.set(bn[0], bn[1], bn[2]); // undersides (tables, overhangs) push sideways, never down into the floor
+      if (v3.y < 0) { const h = Math.hypot(v3.x, v3.z); if (h < 0.25) { if (V.y > 0) V.y = 0; continue; } v3.y = 0; v3.divideScalar(h); }
+      const vn = -V.dot(v3);
       if (air && k === 0 && by - P.y < 0.3 && vn > 0 && this.assist !== ASSIST.hard && v3.y > -0.2) { // forgive a clipped edge: lift onto it
         const lift = 0.3; if (col.ray(P.x - v3.x * 0.32, P.y + lift + 0.2, P.z - v3.z * 0.32, 0, -1, 0, lift + 0.4, hy) && hy.p.y - P.y < lift && hy.n.y > 0.7) { this.visOff.y -= Math.max(0, hy.p.y + 0.03 - P.y); P.y = Math.max(P.y, hy.p.y + 0.03); V.y = Math.max(V.y, 0.4); continue; }
       }
@@ -296,7 +301,7 @@ export class Skater {
     if (!this.body && this.stickFresh && Math.abs(ry) > 0.8 && Math.abs(inp.sx) < 0.5 && tl > 0.75 && !this.hopping) { this.body = { dir: ry > 0 ? -1 : 1, t: 0, dur: clamp(tl - 0.22, 0.6, 1.05), a: 0 }; this.stickFresh = false; }
     if (this.body) { const b = this.body; b.t += dt; const p = Math.min(1, b.t / b.dur); b.a = (p * p * (3 - 2 * p)) * Math.PI * 2 * b.dir * this.ts; if (p >= 1) { this.emit('bodyflip', { front: b.dir < 0 }); this.body = null; } }
     // spin
-    const sx = Math.abs(inp.sx) > 0.32 && !this.body ? inp.sx : 0, big = this.vert || this.airTotal > 1.1; let err = 0, have = false;
+    const sx = Math.abs(inp.sx) > 0.4 && !this.body && !this.carried(inp.sx) ? inp.sx : 0, big = this.vert || this.airTotal > 1.1; let err = 0, have = false;
     v1.copy(V); v1.y -= T.g * tl * (L.hit ? 1 : 0); v1.addScaledVector(L.n, -v1.dot(L.n));
     if (L.hit && v1.lengthSq() > 0.25) { v1.normalize(); v2.copy(v1).addScaledVector(U, -v1.dot(U)); if (v2.lengthSq() > 0.04) { v2.normalize(); let a = Math.atan2(v3.crossVectors(F, v2).dot(U), F.dot(v2)); if (a > Math.PI / 2) a -= Math.PI; else if (a < -Math.PI / 2) a += Math.PI; err = a; have = true; } }
     const lock = have && A.autoAlign > 0 && (tl < 0.3 && Math.abs(err) < 1.1 * A.autoAlign || !sx);
@@ -354,7 +359,7 @@ export class Skater {
       q1.setFromAxisAngle(U, a); F.applyQuaternion(q1); this.basis(); this.yawVis = -a; V.multiplyScalar(1 - 0.25 * slip * slip);
     }
     const clean = slip < 0.2 && vn < A.impact * 0.72; if (surf === SURF.STAIRS) V.multiplyScalar(0.8);
-    this.ts = V.dot(F) >= 0 ? 1 : -1; this.compress = clamp(0.28 + vn * 0.085, 0.3, 1); this.impact = vn; this.landT = 0; this.nAcc = 0; this.surf = surf; this.mode = 'ground'; this.pushRest = 0.3; this.landQ = clean ? 'clean' : 'sketchy';
+    this.ts = V.dot(F) >= 0 ? 1 : -1; this.compress = clamp(0.28 + vn * 0.085, 0.3, 1); this.impact = vn; this.landT = 0; this.nAcc = 0; this.surf = surf; this.mode = 'ground'; this.pushRest = 0.04; this.landQ = clean ? 'clean' : 'sketchy';
     const spin = this.spinAcc; this.spinAcc = 0;
     this.emit('land', { air, vn, clean, slip, spin: Math.round(Math.abs(spin) / Math.PI), fs: spin * (this.goofy ? -1 : 1) * this.launchTs > 0, popped: this.popped, nollie: this.nollie, sw: this.launchTs < 0, hop: this.hopping, from: this.launch, at: P.clone(), height: this.airMax - Math.min(this.launchY, P.y), above: this.airMax - this.launchY, vert: this.vert, surf });
     this.soften(p0, q0); this.visOff.multiplyScalar(0.6); this.popped = false; this.hopping = false; this.vert = false; this.yawRate = 0;

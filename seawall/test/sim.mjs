@@ -41,7 +41,7 @@ if ((r = ride('manual', V(-16, 2.4, -36), Math.PI, (s, i, t, st) => { i.sy = 1; 
 if ((r = ride('curb', V(-58, 0, 30), -Math.PI / 2, (s, i) => { i.sy = 1; }, 4))) check('curbs are hopped for you', r.has('hop') && !r.bailed && r.s.P.x > -50, r.s.P.x.toFixed(1));
 // fuzz: random thumbs everywhere, nothing may tunnel, stick or explode
 if (!only || only === 'fuzz') {
-  let seed = 7; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647; let under = 0, nan = 0, bails = 0, why = {}, time = 0, oob = 0; const ids = ['ollie', 'kickflip', 'tre', 'shove', 'heelflip', 'laser']; const where = [];
+  let seed = +(process.env.SEED || 7); const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647; let under = 0, nan = 0, bails = 0, why = {}, time = 0, oob = 0; const ids = ['ollie', 'kickflip', 'tre', 'shove', 'heelflip', 'laser']; const where = [];
   for (const assist of ['easy', 'normal', 'hard']) for (let k = 0; k < 40; k++) {
     const sp = B.spots[k % B.spots.length], s = new Skater(col, rails); s.assist = ASSIST[assist]; s.reset(sp.p, sp.yaw); const inp = { sx: 0, sy: 1, hold: false, hx: 0, hy: 0, manual: 0, events: [] };
     for (let i = 0; i < 40 / STEP; i++) {

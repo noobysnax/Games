@@ -33,7 +33,7 @@ export class Flick {
   anchor(x, y, t) { this.ax = x; this.ay = y; this.at = t; }
   offset() { const c = (v) => Math.max(-1, Math.min(1, v)); this.hx = c((this.x - this.ox) / 0.95); this.hy = c((this.y - this.oy) / 0.95); }
   fire(t) { this.fired = true; this.tf = t; this.nollie = this.load === 1; this.hold = false; this.emit({ type: 'pop', nollie: this.nollie, power: Math.min(1, 0.66 + (t - this.t0) * 1.1) }); }
-  track(t, sp) { if (t - this.tf > 0.17 || t - this.tf > 0.035 && sp < 2.4) this.finish(t); }
+  track(t, sp) { if (t - this.tf > 0.14 || t - this.tf > 0.035 && sp < 2.4) this.finish(t); }
   finish(t) { this.done = true; this.id = classify(this.pts.filter((p) => p.t >= this.at - 1e-6), this.ax, this.ay, this.nollie); this.emit({ type: 'trick', id: this.id }); this.ox = this.x; this.oy = this.y; this.hx = this.hy = 0; this.doneT = t; }
   update(t) { if (!this.active) return; if (this.fired && !this.done) this.track(t, t - this.pts[this.pts.length - 1].t > 0.05 ? 0 : 9); if (this.done && !this.hold && t - this.doneT > 0.12) this.hold = true; }
   up(t, airborne) {

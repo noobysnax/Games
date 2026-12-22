@@ -158,8 +158,9 @@ export function buildMap() {
 
   // ---------- edges of the world ----------
   B.frame(0, 0, 0);
-  B.box(1.5, 0, 75.6, 148, 0.5, 0.8, { layer: L.SMOOTH, tint: C.cream, grind: true, edges: [0], name: 'The Seawall' });
+  B.box(5, 0, 75.6, 141, 0.5, 0.8, { layer: L.SMOOTH, tint: C.cream, grind: true, edges: [0], name: 'The Seawall' });
   B.wall(-74, 76, 76, 76, -4, 0, 0, 1, { layer: L.ROCK, phys: false });
+  for (const [x, z, w, d] of [[77.4, 75.2, 4, 5], [-73.97, 75.2, 4, 5], [-69, 77.4, 7, 5]]) B.box(x, -3, z, w, 15, d, { render: false, surf: SURF.WALL, under: false }); // close the corners where the wall meets the buildings
   const bld = (x, z, w, d, y, h, layer, tint) => { B.frame(x, y, z); B.box(0, 0, 0, w, h, d, { layer: L.PLASTER, side: layer, tint: C.dark, sideTint: tint, bevel: 0, surf: SURF.WALL, under: false }); B.box(0, h, 0, w + 0.5, 0.5, d + 0.5, { layer: L.PLASTER, tint, phys: false, bevel: 0.06 }); };
   const tints = [C.cream, C.pink, C.sand, C.mint, C.warm, C.coral, C.yellow]; let k = 3; const rnd = () => { k = (k * 16807) % 2147483647; return k / 2147483647; };
   for (let z = -160; z < 72;) { const d = 11 + rnd() * 9 | 0, h = 9 + rnd() * 16; const dd = Math.min(d, 74 - z); bld(-80, z + dd / 2, 16, dd - 0.02, hillY(z + dd / 2) - 3, h + 5, rnd() > 0.45 ? L.CONDO : L.APART, tints[rnd() * 7 | 0]); z += dd; }

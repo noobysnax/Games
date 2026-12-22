@@ -4,7 +4,9 @@
 import { Flick } from './flick.js';
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 
+const REACH = 44; // thumb travel in px for full steer
 export class Input {
+  static curve(px) { const a = Math.min(1, Math.abs(px) / REACH), dz = 0.07; return Math.sign(px) * Math.pow(Math.max(0, a - dz) / (1 - dz), 1.08); }
   constructor(el) {
     this.state = { sx: 0, sy: 0, ry: 0, hold: false, hx: 0, hy: 0, manual: 0, events: [], manualLock: false }; this.enabled = false; this.airborne = false; this.lefty = false; this.keys = new Set(); this.trail = []; this.stick = null; this.btnManual = 0; this.kind = 'touch'; this.steerK = 1;
     this.flick = new Flick((e) => { this.state.events.push(e); if (e.type === 'trick') this.onTrick?.(e.id); }); this.pad = new Flick((e) => this.state.events.push(e)); this.fid = null; this.lid = null;
@@ -16,7 +18,7 @@ export class Input {
       else { if (this.fid !== null) { this.flick.cancel(); } this.fid = e.pointerId; this.ox = e.clientX; this.oy = e.clientY; this.u = U(); this.trail = [{ x: e.clientX, y: e.clientY, t: now(e) }]; this.flick.down(0, 0, now(e), this.airborne); }
     });
     el.addEventListener('pointermove', (e) => {
-      if (e.pointerId === this.lid) { const s = this.stick; s.x = e.clientX; s.y = e.clientY; const R = 58, dx = s.x - s.cx, dy = s.y - s.cy, d = Math.hypot(dx, dy); if (d > R * 1.25) { const k = (d - R * 1.25) / d; s.cx += dx * k; s.cy += dy * k; } }
+      if (e.pointerId === this.lid) { const s = this.stick; s.x = e.clientX; s.y = e.clientY; const R = 46, dx = s.x - s.cx, dy = s.y - s.cy, d = Math.hypot(dx, dy); if (d > R * 1.25) { const k = (d - R * 1.25) / d; s.cx += dx * k; s.cy += dy * k; } }
       else if (e.pointerId === this.fid) { const l = e.getCoalescedEvents?.() || []; for (const c of l.length ? l : [e]) { const t = now(c) || now(e); this.flick.move((c.clientX - this.ox) / this.u, -(c.clientY - this.oy) / this.u, t, this.airborne); this.trail.push({ x: c.clientX, y: c.clientY, t }); } }
     });
     const up = (e) => { if (e.pointerId === this.lid) { this.lid = null; this.stick = null; } else if (e.pointerId === this.fid) { if (e.type === 'pointerup') this.flick.up(now(e), this.airborne); else this.flick.cancel(); this.fid = null; this.upT = now(e); } };
@@ -29,7 +31,7 @@ export class Input {
   release() { this.keys.clear(); this.lid = this.fid = null; this.stick = null; this.flick.cancel(); this.btnManual = 0; this.state.events.length = 0; }
   poll(airborne) {
     this.airborne = airborne; const s = this.state, t = performance.now() / 1000, k = this.keys; let sx = 0, ry = 0, push = false; this.flick.update(t);
-    if (this.stick) { const q = this.stick, dz = 0.13; sx = clamp((q.x - q.cx) / 54, -1, 1); ry = clamp((q.cy - q.y) / 54, -1, 1); sx = Math.sign(sx) * Math.pow(Math.max(0, Math.abs(sx) - dz) / (1 - dz), 1.25); push = ry > -0.5; }
+    if (this.stick) { const q = this.stick; sx = Input.curve(q.x - q.cx); ry = clamp((q.cy - q.y) / 54, -1, 1); push = ry > -0.5; }
     if (k.has('KeyA')) sx = -1; if (k.has('KeyD')) sx = 1; if (k.has('KeyW')) { ry = 1; push = true; } if (k.has('KeyS')) { ry = -1; push = false; }
     let hold = this.flick.hold, hx = this.flick.hx, hy = this.flick.hy; if (k.has('Space')) hold = true; if (k.has('KeyG')) { hold = true; hx = sx; hy = ry; if (airborne) sx = ry = 0; }
     let man = this.btnManual; if (k.has('ShiftLeft')) man = 1; if (k.has('ShiftRight') || k.has('KeyC')) man = -1;

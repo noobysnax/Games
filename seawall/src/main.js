@@ -111,8 +111,13 @@ class App {
     const x = this.ox, w = innerWidth, h = innerHeight; x.clearRect(0, 0, w, h); if (this.mode !== 'play') return; const t = performance.now() / 1000, I = this.inp; if (I.stick) { const q = I.stick; x.lineWidth = 3; x.strokeStyle = 'rgba(238,246,245,.38)'; x.beginPath(); x.arc(q.cx, q.cy, 54, 0, 7); x.stroke(); const dx = q.x - q.cx, dy = q.y - q.cy, d = Math.hypot(dx, dy), k = d > 54 ? 54 / d : 1; x.fillStyle = 'rgba(238,246,245,.62)'; x.beginPath(); x.arc(q.cx + dx * k, q.cy + dy * k, 22, 0, 7); x.fill(); }
     const T = I.trail; while (T.length && t - T[0].t > 0.42) T.shift(); if (T.length > 1) { x.lineCap = 'round'; for (let i = 1; i < T.length; i++) { const a = 1 - (t - T[i].t) / 0.42; x.strokeStyle = `rgba(255,208,52,${a * 0.9})`; x.lineWidth = 3 + 9 * a; x.beginPath(); x.moveTo(T[i - 1].x, T[i - 1].y); x.lineTo(T[i].x, T[i].y); x.stroke(); } } if (I.flick.active && T.length) { const l = T[T.length - 1]; x.strokeStyle = 'rgba(255,208,52,.7)'; x.lineWidth = 3; x.beginPath(); x.arc(l.x, l.y, 30 - 8 * this.s.crouch, 0, 7); x.stroke(); }
   }
-  adapt(ms) { // hold frame rate by trading resolution
-    if (this.save.gfx === 'high' || document.hidden) return; this.ft += (ms - this.ft) * 0.05; this.at = (this.at || 0) + ms; if (this.at < 900) return; const s = this.gfx.scale; if (this.ft > 19.5 && s > 0.5) { this.gfx.setScale(Math.max(0.5, s - 0.1)); this.at = 0; } else if (this.ft < 17.3 && s < 1 && (this.up = (this.up || 0) + 1) > 6) { this.gfx.setScale(Math.min(1, s + 0.05)); this.up = 0; this.at = 0; } else this.at = 400;
+  adapt(ms) { // hold frame rate by trading resolution, unless resolution is not what is slow (30 fps battery savers)
+    if (this.save.gfx === 'high' || document.hidden) return; this.ft += (ms - this.ft) * 0.12; this.at = (this.at || 0) + ms; this.capT = Math.max(0, (this.capT || 0) - ms); if (this.at < 700) return; this.at = 0; const s = this.gfx.scale, set = (v) => this.gfx.setScale(Math.round(v * 100) / 100);
+    if (this.ft > 19.5 && !this.capT) {
+      if (!this.ref) { this.ref = { ft: this.ft, s }; return; } if (this.ref.s === s) this.ref.ft = this.ft; // let the average settle first
+      if (this.ref.s - s >= 0.25 || s <= 0.5) { if (this.ft > this.ref.ft * 0.9) { set(this.ref.s); this.capT = 20000; this.ref = null; return; } this.ref = { ft: this.ft, s }; }
+      if (s > 0.5) set(Math.max(0.5, s - (this.ft > 27 ? 0.15 : 0.1))); this.up = 0;
+    } else { this.ref = null; if (this.ft < 17.3 && s < 1 && (this.up = (this.up || 0) + 1) > 8) { set(Math.min(1, s + 0.05)); this.up = 0; } }
   }
   gearView(dt) { // the skater turns beside the gear list
     this.gt = (this.gt || 0) + dt; const s = this.s, f = this.gv = (this.gv || new V3()).fromArray(this.pose.J, 0), c = this.gfx.cam, a = Math.atan2(s.F.x, s.F.z) + (s.goofy ? 1.5 : -1.5) * s.ts + Math.sin(this.gt * 0.5) * 0.9, d = new V3(Math.sin(a), 0.06, Math.cos(a)), h = this.gh = this.gh || { t: 0, p: new V3(), n: new V3(), f: new V3() }; f.y -= 0.05; let D = this.port ? 5.2 : 4; if (this.col.ray(f.x, f.y, f.z, d.x, d.y, d.z, D + 0.2, h)) D = Math.max(1.2, h.t - 0.2);
