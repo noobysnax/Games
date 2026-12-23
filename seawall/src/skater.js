@@ -8,14 +8,14 @@ import { Body, LEG } from './body.js';
 
 export const STEP = 1 / 120;
 export const TUNE = {
-  g: 9.81, popMin: 2.35, popMax: 3.55, pushMax: 9.2, pushDv: 2.4, pushAcc: 6.5, brake: 6.5,
-  roll: 0.11, drag: 0.0026, turnMax: 3.5, latAcc: 12.2,
+  g: 9.81, popMin: 2.35, popMax: 3.55, pushMax: 11.6, pushDv: 2.8, pushAcc: 7.5, brake: 6.5,
+  roll: 0.11, drag: 0.0026, turnMax: 3.5, latAcc: 13,
   spin: 6.4, spinVert: 6.8, wheelbase: 0.22, vmax: 24,
 };
 export const ASSIST = {
-  easy: { magnet: 0.75, snap: 0.34, land: 0.95, impact: 15, wall: 9.6, flipDone: 0.45, balance: 0, autoAlign: 1, clip: 5.5 },
-  normal: { magnet: 0.42, snap: 0.24, land: 0.7, impact: 12.5, wall: 7.2, flipDone: 0.7, balance: 0.75, autoAlign: 0.75, clip: 4 },
-  hard: { magnet: 0, snap: 0.15, land: 0.45, impact: 10.5, wall: 5.2, flipDone: 0.88, balance: 1.35, autoAlign: 0.15, clip: 3 },
+  easy: { magnet: 0.75, snap: 0.34, land: 0.95, impact: 15, wall: 12, flipDone: 0.45, balance: 0, autoAlign: 1, clip: 5.5 },
+  normal: { magnet: 0.42, snap: 0.24, land: 0.7, impact: 12.5, wall: 9, flipDone: 0.7, balance: 0.75, autoAlign: 0.75, clip: 4 },
+  hard: { magnet: 0, snap: 0.15, land: 0.45, impact: 10.5, wall: 6.5, flipDone: 0.88, balance: 1.35, autoAlign: 0.15, clip: 3 },
 };
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, UP = new Vector3(0, 1, 0);
 const damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt);
@@ -162,10 +162,10 @@ export class Skater {
       V.setLength(Math.max(0, sp - dec * dt));
     }
     // coming up out of a carve throws your weight down the line: linked turns hold their speed
-    if (this.turn * this.turnV < 0 && sp > 1.5 && sp < 7.5 && !this.manual && this.slide < 0.1) V.setLength(V.length() + 0.15 * Math.min(1, Math.abs(this.bd.lean) / 0.6) * Math.abs(this.turnV) * dt * clamp((7.5 - sp) / 1.5, 0, 1));
+    if (this.turn * this.turnV < 0 && sp > 1.5 && sp < 9.5 && !this.manual && this.slide < 0.1) V.setLength(V.length() + 0.15 * Math.min(1, Math.abs(this.bd.lean) / 0.6) * Math.abs(this.turnV) * dt * clamp((9.5 - sp) / 1.5, 0, 1));
     // stick: up pushes, down brakes
     const flatish = U.y > 0.93;
-    const want = inp.sy > 0.35 ? T.pushMax * clamp(0.3 + inp.sy * 0.7, 0, 1) : 0;
+    const want = inp.sy > 0.35 ? T.pushMax * clamp(0.15 + inp.sy * 0.85, 0, 1) : 0;
     this.pushing = false;
     if (this.pushT >= 0) { // reach, plant, drive, swing back. While planted the foot belongs to the ground, so the stroke is as short as your speed makes it
       const c = this.pushT; let du;
@@ -206,6 +206,7 @@ export class Skater {
       else { nn.copy(hf.n).add(hr.n); if (c) nn.addScaledVector(hc.n, 1.5); nn.addScaledVector(v2, -nn.dot(v2)).normalize(); }
     }
     if (!both) { if (!c) return this.leave(inp); nn.copy(hc.n); }
+    if (nn.dot(U) > 0.8 && V.lengthSq() < 9) { nn.lerp(U, 0.85 * (1 - V.length() / 3)).normalize(); if (both) v2.addScaledVector(nn, -v2.dot(nn)).normalize(); } // barely moving across an edge, the board rocks over it, it does not chatter
     const sp = V.length(), vn = V.dot(nn), inst = vn / dt;
     this.nAcc += (inst - this.nAcc) * (1 - Math.exp(-dt / 0.035));
     if (vn > 0 && sp > 2.5 && this.nAcc > T.g * nn.y + 3.5) return this.leave(inp, true);
@@ -273,7 +274,7 @@ export class Skater {
     if (vn > this.assist.wall) { this.bail(why, vn, n); return true; }
     V.addScaledVector(n, vn * 1.25); if (vn > 1) { this.emit('bonk', { v: vn }); this.compress = Math.max(this.compress, 0.3); }
     if (this.mode === 'ground') { V.addScaledVector(this.U, -V.dot(this.U)); const s = V.length(); if (s > 0.6 && vn < sp * 0.9) { const p0 = this.outP.clone(), q0 = this.outQ.clone(); this.F.copy(V).multiplyScalar(this.ts / s); this.basis(); this.soften(p0, q0); } }
-    this.visV.addScaledVector(n, -Math.min(5, vn * 1.25) * 0.85); return false; // the board stops, you are still arriving
+    this.visV.addScaledVector(n, -Math.min(7.5, vn * 1.25) * 0.85); return false; // the board stops, you are still arriving
   }
   crossRail(p0) { // rolling straight into a rail trips you
     const P = this.P;
@@ -302,7 +303,7 @@ export class Skater {
         const lift = 0.3; if (col.ray(P.x - v3.x * 0.32, P.y + lift + 0.2, P.z - v3.z * 0.32, 0, -1, 0, lift + 0.4, hy) && hy.p.y - P.y < lift && hy.n.y > 0.7) { this.eased = true; this.visOff.y -= Math.max(0, hy.p.y + 0.03 - P.y); P.y = Math.max(P.y, hy.p.y + 0.03); V.y = Math.max(V.y, 0.4); continue; }
       }
       P.addScaledVector(v3, bd + 0.001);
-      if (vn > 0) { if (vn > (air ? this.assist.clip : this.assist.wall)) { this.bail(air ? 'Clipped it' : 'Wall', vn, v3.clone()); done = true; } else { V.addScaledVector(v3, vn * 1.1); this.visV.addScaledVector(v3, -Math.min(5, vn * 1.1) * 0.85); if (vn > 1.2) this.emit('bonk', { v: vn }); } }
+      if (vn > 0) { if (vn > (air ? this.assist.clip : this.assist.wall)) { this.bail(air ? 'Clipped it' : 'Wall', vn, v3.clone()); done = true; } else { V.addScaledVector(v3, vn * 1.1); this.visV.addScaledVector(v3, -Math.min(7.5, vn * 1.1) * 0.85); if (vn > 1.2) this.emit('bonk', { v: vn }); } }
     }
     return done;
   }

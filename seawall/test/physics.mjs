@@ -31,7 +31,7 @@ const seg = (r, a, b) => r.log.filter((q) => q.t >= a && q.t < b), max = (l, f) 
 
 console.log('\n-- rolling'); {
   const r = ride(20, () => {}, { v0: 6 }), a = r.log[0], b = r.log.at(-1); want('coasting at 6 m/s slows by', (a.sp - b.sp) / 20, 0.08, 0.26, ' m/s2');
-  const q = ride(4, (s, i) => { i.sy = 1; }), ps = q.ev.filter((e) => e.type === 'push'); want('speed after four seconds of pushing', q.log.at(-1).sp, 6.5, 9.4, ' m/s'); want('time between pushes', (ps[3].tt - ps[1].tt) / 2, 0.55, 1.1, ' s');
+  const q = ride(4, (s, i) => { i.sy = 1; }), ps = q.ev.filter((e) => e.type === 'push'); want('speed after four seconds of pushing', q.log.at(-1).sp, 8.5, 11.8, ' m/s'); want('time between pushes', (ps[3].tt - ps[1].tt) / 2, 0.55, 1.1, ' s');
   const vs = ps.map((p) => q.log.find((l) => l.t >= p.tt - 0.02).sp); want('first push adds more than the third', (vs[1] - vs[0]) / Math.max(0.01, vs[3] - vs[2]), 1.15, 5, 'x');
   // the pushing foot is on the ground: it must stay where it was put
   let slip = 0, c = 0, i0 = -1; q.log.forEach((l, i) => { const k = l.gnd; if (k === undefined || k < 0 || k === null) { i0 = -1; return; } const f = k ? l.a1 : l.a0; if (i0 < 0) { i0 = i; return; } const p = q.log[i - 1], pf = k ? p.a1 : p.a0; slip = Math.max(slip, Math.hypot(f.x - pf.x, f.z - pf.z) / STEP); c++; });
@@ -39,9 +39,9 @@ console.log('\n-- rolling'); {
 }
 {
   const acc = (r) => { let m = 0; for (let i = 7; i < r.log.length; i++) m = Math.max(m, (r.log[i].sp - r.log[i - 6].sp) / STEP / 6); return m; };
-  const q = ride(16, (s, i) => { i.sy = 0.9; }), t5 = q.log.find((l) => l.sp > 5).t; want('5 m/s from a standstill takes', t5, 1.2, 2, ' s'); want('a push swells, it never kicks you', acc(q), 3, 7, ' m/s2');
+  const q = ride(16, (s, i) => { i.sy = 0.9; }), t5 = q.log.find((l) => l.sp > 5).t; want('5 m/s from a standstill takes', t5, 1, 1.7, ' s'); want('a push swells, it never kicks you', acc(q), 3, 8, ' m/s2');
   const c = q.log.filter((l) => l.t > 6), ps = q.ev.filter((e) => e.type === 'push' && e.tt > 6).map((e) => e.tt), gaps = ps.slice(1).map((x, i) => x - ps[i]); want('cruising: speed wanders by', max(c, (l) => l.sp) - min(c, (l) => l.sp), 0, 0.8, ' m/s'); want('  longest wait between pushes', Math.max(...gaps), 1, 2.6, ' s'); want('  they keep a beat: longest over shortest', Math.max(...gaps) / Math.min(...gaps), 1, 1.25, 'x');
-  const lo = ride(8, (s, i) => { i.sy = 0.4; }), hi = ride(8, (s, i) => { i.sy = 1; }); want('thumb height sets the pace: slow', lo.log.at(-1).sp, 4, 6, ' m/s'); want('  and fast', hi.log.at(-1).sp, 8.4, 9.8, ' m/s');
+  const lo = ride(8, (s, i) => { i.sy = 0.4; }), hi = ride(8, (s, i) => { i.sy = 1; }); want('thumb height sets the pace: slow', lo.log.at(-1).sp, 4, 6, ' m/s'); want('  and fast', hi.log.at(-1).sp, 10.8, 12.2, ' m/s');
   const h = q.log.filter((l) => l.t > 0.8 && l.t < 1.8); want('the body works: hips drop into each push by', max(h, (l) => l.hip.y) - min(h, (l) => l.hip.y), 0.06, 0.22, ' m');
 }
 console.log('\n-- weight in an ollie'); {

@@ -7,7 +7,7 @@ export class Body {
   // h: hips above the board, v: their speed relative to it. tk: how far the board is pulled up toward the body in the air
   reset() { this.fresh = true; this.h = LEG.stand; this.v = 0; this.tk = 0; this.tv = 0; this.tuck = 0; this.lean = 0; this.lv = 0; this.fore = 0; this.fv = 0; this.wind = 0; this.kick = 0; this.k = 0; this.trans = this.ramp = 0; this.vf0 = 0; this.acc = 0; }
   spring(want, w, z, dt) { let a = w * w * (want - this.h) - 2 * z * w * this.v; if (this.h < 0.6) a += 900 * (0.6 - this.h) - (this.v < 0 ? 34 * this.v : 0); /* knees near full bend push back hard, never a dead stop */ this.v += a * dt; this.h += this.v * dt; if (this.h < LEG.min) { this.h = LEG.min; this.v = Math.max(0, this.v); } if (this.h > LEG.max) { this.h = LEG.max; this.v = Math.min(0, this.v); } }
-  pop(v) { this.v -= v * 0.92; } // the board jumps first, the legs drive the body after it
+  pop(v) { const w = v * 0.92; this.v -= w * Math.cos(this.lean); this.lv += w * Math.sin(this.lean) / Math.max(0.5, this.h); } // the board jumps straight up first, however far you are leaning; the legs drive the body after it
   hit(v) { this.v -= v; } // the board stops, the body does not
 
   ground(s, inp, dt) {
