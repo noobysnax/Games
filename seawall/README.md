@@ -53,4 +53,4 @@ npm run build    # writes dist/index.html
 - `src/buildings.js` shopfronts, awnings, balconies, cornices and rooftops; the window rooms are drawn in `world.js`
 - `src/camera.js`, `audio.js`, `fx.js`, `ui.js`, `main.js` the rest
 
-Settings has three graphics levels. Auto lowers the render resolution, then turns off contact shadows, light shafts and window rooms, when frames run slow.
+Settings has three graphics levels. When frames run slow the picture steps down: contact shadows, resolution, light shafts, then window rooms. If that is not enough the game locks to half the screen's refresh rate. Settings, Frame rate shows the current speed and step.

@@ -41,7 +41,7 @@ void main(){
   float s = .0032 / (uPx * uTile); vec2 n = vec2(h - hx, h - hy) * s; n /= sqrt(1. + dot(n, n)); gl_FragColor = vec4(n * .5 + .5, clamp(h * .2 + .7, 0., 1.), m);
 }`;
 export function paintTextures(renderer, size) {
-  const mk = () => { const rt = new THREE.WebGLArrayRenderTarget(size, size, LAYERS, { depthBuffer: false }); const t = rt.texture; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return rt; };
+  const mk = () => { const rt = new THREE.WebGLArrayRenderTarget(size, size, LAYERS, { depthBuffer: false }); const t = rt.texture; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = Math.min(size >= 1024 ? 8 : 4, renderer.capabilities.getMaxAnisotropy()); return rt; };
   const A = mk(), N = mk(), mat = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: FRAG, uniforms: { uL: { value: 0 }, uPx: { value: 1 / size }, uTile: { value: 1 }, uMode: { value: 0 } }, depthTest: false, depthWrite: false });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), cam = new THREE.Camera(); quad.frustumCulled = false; const old = renderer.getRenderTarget();
   [A, N].forEach((rt, mode) => { mat.uniforms.uMode.value = mode; const t = rt.texture; for (let i = 0; i < LAYERS; i++) { t.generateMipmaps = i === LAYERS - 1; mat.uniforms.uL.value = i; mat.uniforms.uTile.value = TILE[i]; renderer.setRenderTarget(rt, i); renderer.render(quad, cam); } });

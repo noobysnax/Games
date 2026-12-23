@@ -16,7 +16,7 @@ const drop = (g) => { g.removeFromParent(); g.traverse((o) => { if (o.geometry &
 export function buildWorld(B, gfx, tex) {
   if (gfx.map) drop(gfx.map); gfx.map = new THREE.Group(); gfx.scene.add(gfx.map); gfx.foliage = [];
   if (!gfx.far) { gfx.far = new THREE.Group(); gfx.scene.add(gfx.far); backdrop(gfx); gfx.birds = birds(gfx.far); } gfx.far.visible = gfx.sea.visible = !!B.sea;
-  gfx.worldMat = keep('world', () => worldMat(tex)); chunked(B, gfx.worldMat, gfx.map);
+  gfx.worldMat = keep('world', () => [worldMat(tex, false), worldMat(tex, true)]); chunked(B, gfx.worldMat, gfx.map);
   if (B.trees.length) { trees(B, gfx); litter(B, gfx); } lamps(B, gfx); cars(B, gfx); decals(B, gfx); sculpture(B, gfx.map); return { birds: gfx.birds };
 }
 // Pieces dropped by the player: their own meshes, rebuilt on every edit
@@ -25,11 +25,11 @@ export function pieceMesh(B, gfx) { const g = new THREE.Group(); if (B.pos.lengt
 
 function chunked(B, mat, group, cast = true) { // split into chunks for culling
   const chunks = new Map(), n = B.pos.length / 9;
-  for (let i = 0; i < n; i++) { const o = i * 9, x = (B.pos[o] + B.pos[o + 3] + B.pos[o + 6]) / 3, z = (B.pos[o + 2] + B.pos[o + 5] + B.pos[o + 8]) / 3, k = Math.floor(x / 60) + ',' + Math.floor(z / 60); let l = chunks.get(k); if (!l) chunks.set(k, l = []); l.push(i); }
+  for (let i = 0; i < n; i++) { const o = i * 9, x = (B.pos[o] + B.pos[o + 3] + B.pos[o + 6]) / 3, z = (B.pos[o + 2] + B.pos[o + 5] + B.pos[o + 8]) / 3, w = B.lay[i * 3] >= 10 && B.lay[i * 3] <= 12 ? 1 : 0, k = w ? 'w' : Math.floor(x / 60) + ',' + Math.floor(z / 60); let l = chunks.get(k); if (!l) { chunks.set(k, l = []); l.w = w; } l.push(i); }
   for (const l of chunks.values()) {
     const m = l.length * 3, p = new Float32Array(m * 3), nn = new Float32Array(m * 3), u = new Float32Array(m * 2), a = new Float32Array(m), t = new Float32Array(m * 3); let k = 0;
     for (const i of l) for (let j = 0; j < 3; j++, k++) { const v = i * 3 + j; for (let c = 0; c < 3; c++) { p[k * 3 + c] = B.pos[v * 3 + c]; nn[k * 3 + c] = B.nor[v * 3 + c]; t[k * 3 + c] = B.tin[v * 3 + c]; } u[k * 2] = B.uv[v * 2]; u[k * 2 + 1] = B.uv[v * 2 + 1]; a[k] = B.lay[v]; }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); g.setAttribute('auv', new THREE.BufferAttribute(u, 2)); g.setAttribute('alay', new THREE.BufferAttribute(a, 1)); g.setAttribute('atint', new THREE.BufferAttribute(t, 3)); g.computeBoundingSphere(); staticMesh(g, mat, group, cast);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); g.setAttribute('auv', new THREE.BufferAttribute(u, 2)); g.setAttribute('alay', new THREE.BufferAttribute(a, 1)); g.setAttribute('atint', new THREE.BufferAttribute(t, 3)); g.computeBoundingSphere(); staticMesh(g, mat[l.w], group, cast);
   }
 }
 const FACADE = /* glsl */`
@@ -58,11 +58,12 @@ void facade(int li, inout vec3 al, float cd){
   gEm = ci * (1. - fm); gNr = vec4(.5, .5, .8, 1. - fm); gAl.a = mix(.05, .55, fm); al = mix(mix(vec3(.012), co * .30, cov), li == 10 ? vec3(.30, .32, .33) : mix(vec3(.72, .70, .66), vec3(.11, .13, .13), step(.7, h12(vec2(floor(vTU.x / 120.), 3.)))), fm); if (li == 12) gIn = .55;
 }
 `;
-function worldMat(tex) {
+// Two programs: walls with windows, and everything else, so the ground never carries the cost of the rooms
+function worldMat(tex, fac) {
   const mat = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0 }), {
-    key: 'world', uniforms: { uAlb: { value: tex.albedo }, uNrm: { value: tex.normal } },
+    key: fac ? 'facade' : 'world', uniforms: { uAlb: { value: tex.albedo }, uNrm: { value: tex.normal } },
     vert: 'attribute vec2 auv; attribute float alay; attribute vec3 atint; varying vec2 vTU; varying vec3 vTi; flat varying float vLa;', vertMain: 'vTU = auv; vTi = atint; vLa = alay;',
-    frag: `precision highp sampler2DArray; uniform sampler2DArray uAlb, uNrm; varying vec2 vTU; varying vec3 vTi; flat varying float vLa; const float TS[16] = float[16](${TILE.map((t) => t.toFixed(2)).join(',')}); vec4 gAl, gNr; float gWear, gWet; ${noiseGLSL} ${FACADE}`,
+    frag: `precision highp sampler2DArray; uniform sampler2DArray uAlb, uNrm; varying vec2 vTU; varying vec3 vTi; flat varying float vLa; const float TS[16] = float[16](${TILE.map((t) => t.toFixed(2)).join(',')}); vec4 gAl, gNr; float gWear, gWet; ${noiseGLSL} ${fac ? FACADE : 'const float gIn = 0., gSh = 1.;'}`,
     map: /* glsl */`int li = int(vLa + .5); vec2 tuv = vTU / TS[li]; gAl = texture(uAlb, vec3(tuv, vLa)); gNr = texture(uNrm, vec3(tuv, vLa));
       vec3 al = pow(gAl.rgb, vec3(2.2)); float cd = length(vWP - cameraPosition);
       if (uLite < .5 && cd < 14.0 && li != 10) { vec4 d2 = texture(uAlb, vec3(tuv * 3.7 + .37, vLa)); al *= mix(1.0, .72 + .56 * d2.g / max(gAl.g, .12), .45 * smoothstep(14.0, 3.0, cd) * step(vLa, 9.5) * (li == 5 || li == 1 ? 0.0 : 1.0)); }
@@ -70,14 +71,14 @@ function worldMat(tex) {
       vec2 a0 = swAO(); float grime = smoothstep(.86, .45, a0.x); al *= mix(vec3(1.), vec3(.74, .70, .64), grime * (.5 + .7 * mac));
       if (li == 9 || li == 11 || li == 12) { float st = smoothstep(.52, .85, vnt(vec2((vWP.x + vWP.z) * 1.7, vWP.y * .22))); al *= 1. - .22 * st; }
       gWear = 0.; if (li == 0 || li == 4) { float w = smoothstep(.60, .78, fbt(mw * vec2(1.3, .5) + 3.)); gWear = w; al *= 1. - .10 * w; }
-      gWet = 0.; if (li < 5 && vWN.y > .7 && uLite < .5 && cd < 90.) { float far = smoothstep(90., 55., cd); // ground: stains, damp hollows, tyre and wheel marks
+      gWet = 0.; ${fac ? '' : /* glsl */`if (li < 5 && vWN.y > .7 && uLite < .5 && cd < 90.) { float far = smoothstep(90., 55., cd); // ground: stains, damp hollows, tyre and wheel marks
         float n1 = vnt(vWP.xz * .55 + 60.), n2 = vnt(vWP.xz * 1.9); float st = smoothstep(.62, .80, n1 * .72 + n2 * .28) * far; al *= 1. - .20 * st; if (vWN.y > .999 && li != 4) { float pd = vnt(vWP.xz * .15 + 23.) * .8 + n1 * .14 + n2 * .06; gWet = smoothstep(.735, .765, pd) * far; al *= 1. - .42 * smoothstep(.70, .75, pd) * far; }
-        if (li == 2 && cd < 30.) { float oil = smoothstep(.16, .02, length(fract(vWP.xz * .11 + vnt(floor(vWP.xz * .11)) ) - .5) + .1 * vnt(vWP.xz * 3.)); al *= 1. - .35 * oil; } }
-      gIn = gB = 0.; gSh = 1.; gEm = vec3(0.); vec3 ti = vTi; if (li >= 10 && li <= 12 && uLite < .5 && cd < 130. && abs(vWN.y) < .5) { facade(li, al, cd); al = mix(al, vec3(.10, .11, .115), gB); gEm *= 1. - gB; if (gIn > 0.) ti = vec3(1.); }
+        if (li == 2 && cd < 30.) { float oil = smoothstep(.16, .02, length(fract(vWP.xz * .11 + vnt(floor(vWP.xz * .11)) ) - .5) + .1 * vnt(vWP.xz * 3.)); al *= 1. - .35 * oil; } }`}
+      vec3 ti = vTi; ${fac ? /* glsl */`gIn = gB = 0.; gSh = 1.; gEm = vec3(0.); if (li >= 10 && li <= 12 && uLite < .5 && cd < 130. && abs(vWN.y) < .5) { facade(li, al, cd); al = mix(al, vec3(.10, .11, .115), gB); gEm *= 1. - gB; if (gIn > 0.) ti = vec3(1.); }` : ''}
       diffuseColor.rgb = al * ti;`,
     rough: 'float roughnessFactor = mix(clamp(gAl.a - gWear * .18, .05, 1.), .05, gWet); float metalnessFactor = (li == 7) ? gNr.a : 0.; float glass = (li >= 10 && li <= 12) ? gNr.a : 0.;',
     normal: /* glsl */`{ vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(vTU), s1 = dFdy(vTU); vec3 N = normal, r1 = cross(q1, N), r0 = cross(N, q0); vec3 T = r1 * s0.x + r0 * s1.x, Bt = r1 * s0.y + r0 * s1.y; float im = inversesqrt(max(max(dot(T, T), dot(Bt, Bt)), 1e-20)); vec2 nn = (gNr.xy * 2. - 1.) * smoothstep(60., 8., cd) * (glass > .5 ? .15 : 1.); nn *= 1. - gWet; normal = normalize(T * im * nn.x + Bt * im * nn.y + N * sqrt(max(1. - dot(nn, nn), .05))); diffuseColor.rgb *= mix(1., clamp(gNr.z * 1.35, .5, 1.1), .6); }`,
-    emissive: /* glsl */`totalEmissiveRadiance += gEm; if (glass > .5 && gIn <= 0.) { vec2 cell = li == 10 ? floor(vTU / vec2(1.5, 3.)) : li == 11 ? floor(vTU / 3.) : floor(vTU / vec2(4., 3.)); float hh = h12(cell + 7.); float on = step(.52, hh); vec3 wc = mix(vec3(1., .62, .30), vec3(1., .86, .64), h12(cell + 31.)); totalEmissiveRadiance += wc * on * (uNight * 1.5 + .05) * (.55 + .45 * vnt(vTU * 2.)); }`,
+    emissive: !fac ? ' ' : /* glsl */`totalEmissiveRadiance += gEm; if (glass > .5 && gIn <= 0.) { vec2 cell = li == 10 ? floor(vTU / vec2(1.5, 3.)) : li == 11 ? floor(vTU / 3.) : floor(vTU / vec2(4., 3.)); float hh = h12(cell + 7.); float on = step(.52, hh); vec3 wc = mix(vec3(1., .62, .30), vec3(1., .86, .64), h12(cell + 31.)); totalEmissiveRadiance += wc * on * (uNight * 1.5 + .05) * (.55 + .45 * vnt(vTU * 2.)); }`,
   });
   // glass reflects the sky at grazing angles
   const g0 = mat.onBeforeCompile; mat.onBeforeCompile = (s) => { g0(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularColor = mix(material.specularColor, vec3(.13), glass);').replace('directLight.color *= swSun();', 'directLight.color *= swSun() * gSh;').replace('vec2 sw = swAO();', 'vec2 sw = swAO(); if (gIn > 0.) sw.x *= gIn; if (gWet > 0.) material.specularColor = mix(material.specularColor, vec3(.03), gWet);').replace('vec3 totalSpecular = reflectedLight.directSpecular', 'reflectedLight.directSpecular /= 1. + reflectedLight.directSpecular * (vWN.y > .7 ? .85 : .25); vec3 totalSpecular = reflectedLight.directSpecular'); };
@@ -147,11 +148,11 @@ function cars(B, gfx) {
   const wheel = (x, y, z, r, w) => { let d = 9; for (const a of [-1.32, 1.34]) d = Math.min(d, Math.max(Math.hypot(y - 0.33, z - a) - r, 0.62 - Math.abs(x) - w)); return d; };
   const body = (x, y, z) => { const nose = 0.06 * Math.pow(Math.abs(z) / 2.1, 4); let d = rbox(x, y - 0.58 - 0.03 * z * -0.4, z, 0.9 - 0.12 * Math.pow(Math.abs(z) / 2.15, 6) - Math.max(0, y - 0.6) * 0.12, 0.30 - nose, 2.12, 0.13); d = smin(d, cabin(x, y, z, 0), 0.12); d = smax(d, -wheel(x, y, z, 0.41, 0.02), 0.03); return d; };
   const glass = (x, y, z) => { let w = 9; const t = Math.max(0, (y - 0.85) / 0.6); w = Math.min(w, rbox(x, y - 1.15, z + 0.42, 2, 0.17, 0.48, 0.05), rbox(x, y - 1.15, z - 0.62, 2, 0.17, 0.44, 0.05), rbox(x, y - 1.15, z - 0.12, 0.60 - t * 0.12, 0.19, 3, 0.05)); return Math.max(cabin(x, y, z, 0.012), w); };
-  const bg = fromNets(nets(body, [-1.05, 0.15, -2.3], [1.05, 1.65, 2.3], 0.07)), gg = fromNets(nets(glass, [-0.95, 0.85, -1.6], [0.95, 1.5, 1.7], 0.075));
+  const bg = fromNets(nets(body, [-1.05, 0.15, -2.3], [1.05, 1.65, 2.3], 0.085)), gg = fromNets(nets(glass, [-0.95, 0.85, -1.6], [0.95, 1.5, 1.7], 0.07));
   const wl = [], hub = []; for (const x of [-0.8, 0.8]) for (const z of [-1.32, 1.34]) { wl.push([new THREE.CylinderGeometry(0.33, 0.33, 0.22, 24), [x, 0.33, z], [0, 0, Math.PI / 2]]); hub.push([new THREE.CylinderGeometry(0.2, 0.21, 0.235, 14), [x, 0.33, z], [0, 0, Math.PI / 2]]); }
   for (const x of [-0.98, 0.98]) wl.push([new THREE.BoxGeometry(0.2, 0.13, 0.16), [x, 0.97, -0.72]]); for (const k of [0, 1, 2, 3, 4]) for (const x of [-0.8, 0.8]) for (const z of [-1.32, 1.34]) hub.push([new THREE.BoxGeometry(0.25, 0.06, 0.3), [x, 0.33, z], [k * Math.PI / 5, 0, 0]]);
   const li = []; for (const x of [-0.62, 0.62]) { li.push([new THREE.BoxGeometry(0.34, 0.1, 0.05), [x, 0.66, -2.09]]); } const tl = []; for (const x of [-0.64, 0.64]) tl.push([new THREE.BoxGeometry(0.32, 0.09, 0.05), [x, 0.68, 2.09]]);
-  const list = [[bg, patch(new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.38, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.08 }), { key: 'carpaint', vert: 'varying vec3 vLP;', vertMain: 'vLP = position;', frag: 'varying vec3 vLP;' + noiseGLSL, map: NEAR + CARMAP, rough: 'float roughnessFactor = mix(roughness, .85, cTrim); float metalnessFactor = metalness;' })], [gg, patch(new THREE.MeshStandardMaterial({ color: 0x0a0e11, roughness: 0.06, metalness: 0.6 }), { key: 'carplain', frag: noiseGLSL, map: NEAR })], [mergeGeo(wl), patch(new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.9 }), { key: 'carplain', frag: noiseGLSL, map: NEAR })], [mergeGeo(hub), patch(new THREE.MeshStandardMaterial({ color: 0xb5b8ba, roughness: 0.3, metalness: 0.8 }), { key: 'carplain', frag: noiseGLSL, map: NEAR })], [mergeGeo(li), patch(new THREE.MeshStandardMaterial({ color: 0xf4f0e4, roughness: 0.15 }), { key: 'carplain', frag: noiseGLSL, map: NEAR })], [mergeGeo(tl), patch(new THREE.MeshStandardMaterial({ color: 0x8e1712, roughness: 0.2 }), { key: 'carplain', frag: noiseGLSL, map: NEAR })]];
+  const list = [[bg, patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.12 }), { key: 'carpaint', vert: 'varying vec3 vLP;', vertMain: 'vLP = position;', frag: 'varying vec3 vLP;' + noiseGLSL, map: NEAR + CARMAP, rough: 'float roughnessFactor = mix(roughness, .85, cTrim); float metalnessFactor = metalness;' })], [gg, patch(new THREE.MeshStandardMaterial({ color: 0x0a0e11, roughness: 0.06, metalness: 0.6 }), { key: 'carplain', frag: noiseGLSL, map: NEAR })], [mergeGeo(wl), patch(new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.9 }), { key: 'carplain', frag: noiseGLSL, map: NEAR })], [mergeGeo(hub), patch(new THREE.MeshStandardMaterial({ color: 0xb5b8ba, roughness: 0.3, metalness: 0.8 }), { key: 'carplain', frag: noiseGLSL, map: NEAR })], [mergeGeo(li), patch(new THREE.MeshStandardMaterial({ color: 0xf4f0e4, roughness: 0.15 }), { key: 'carplain', frag: noiseGLSL, map: NEAR })], [mergeGeo(tl), patch(new THREE.MeshStandardMaterial({ color: 0x8e1712, roughness: 0.2 }), { key: 'carplain', frag: noiseGLSL, map: NEAR })]];
   for (const q of list) q[0].userData.keep = true; return list; });
   for (let c = 0; c < all.length; c += 2) { const list = all.slice(c, c + 2); parts.forEach(([g, m], k) => { // in pairs, so cars out of view cost nothing
     const o = new THREE.InstancedMesh(g, m, list.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(); list.forEach((c, i) => { q.setFromEuler(new THREE.Euler(-c.pitch, c.yaw || 0, 0)); M.compose(new V3(c.x, c.y, c.z), q, new V3(1, 1, 1)); o.setMatrixAt(i, M); if (!k) o.setColorAt(i, new THREE.Color(COL[c.c])); });  if (k < 3) o.layers.enable(1); gfx.map.add(o); }); }

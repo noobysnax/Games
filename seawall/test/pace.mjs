@@ -15,4 +15,6 @@ r = phone(gpu(8), 60, 90, 1, 33.34); ok('30 fps battery saver keeps its picture'
 r = phone(gpu(8), 120); ok('120 Hz draws an even 60', Math.abs(r.fps - 60) < 1 && r.L === 0 && r.jit < 0.4, say(r));
 r = phone(gpu(6, 2), 90); ok('90 Hz runs at 90', r.fps > 85, say(r));
 r = phone((l, t) => gpu(t > 40000 ? 28 : 9)(l)); ok('phone that heats up steps down', r.L >= 2 && r.late < 0.05, say(r));
+r = phone(gpu(20, 19)); ok('overloaded phone locks to a steady 30', Math.abs(r.fps - 30) < 1 && r.jit < 0.4 && r.lastChange < 60, say(r));
+let worst = 0; for (let f = 4; f < 80; f += 4) for (const b of [2, 8, 14]) { r = phone(gpu(f, b)); if (r.jit > worst) worst = r.jit; if (r.jit > 1.6 || r.fps < 29) ok(`phone with ${f} + ${b} ms a frame stays even`, false, say(r)); } ok('57 other phones stay even', worst <= 1.6, `worst jitter ${worst.toFixed(2)} ms`);
 if (bad) process.exit(1); console.log('pacing checks pass');

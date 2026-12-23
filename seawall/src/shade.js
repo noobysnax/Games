@@ -6,12 +6,16 @@ export const G = {
   uSS: { value: null }, uSM: { value: new THREE.Matrix4() }, uDS: { value: null }, uDM: { value: new THREE.Matrix4() }, uSTexel: { value: 1 / 4096 },
   uAO: { value: null }, uAORect: { value: new THREE.Vector4(-92, -172, 1 / 188, 1 / 254) },
   uFogC: { value: new THREE.Color() }, uFogS: { value: new THREE.Color() }, uFogD: { value: 0.004 }, uSunD: { value: new THREE.Vector3(0, 1, 0) },
-  uLampC: { value: new THREE.Color() }, uTime: { value: 0 }, uNight: { value: 0 }, uLite: { value: 0 }, uNoise: { value: null }, uBounce: { value: new THREE.Color() },
+  uLampC: { value: new THREE.Color() }, uTime: { value: 0 }, uNight: { value: 0 }, uLite: { value: 0 }, uNoise: { value: null }, uFbm: { value: null }, uAmb: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) }, uBounce: { value: new THREE.Color() },
 };
 { const n = new Uint8Array(65536); let k = 90210; for (let i = 0; i < n.length; i++) n[i] = (k = k * 16807 % 2147483647) >> 8; const t = G.uNoise.value = new THREE.DataTexture(n, 256, 256, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
+// four octaves of tiling noise, worked out once: 32 cells across, so f(p) = texture(p / 32)
+{ const N = 512, n = new Uint8Array(N * N), F = new Float32Array(N * N); let k = 4711; const rnd = () => (k = k * 16807 % 2147483647) / 2147483647;
+  for (let o = 0, C = 32, a = .5; o < 4; o++, C *= 2, a /= 2) { const g = Float32Array.from({ length: C * C }, rnd), s = N / C; for (let y = 0; y < N; y++) { const Y = y / s | 0, v = y / s - Y, w = v * v * (3 - 2 * v), r0 = Y * C, r1 = (Y + 1) % C * C; for (let x = 0; x < N; x++) { const X = x / s | 0, u = x / s - X, q = u * u * (3 - 2 * u), X1 = (X + 1) % C, t0 = g[r0 + X] + (g[r0 + X1] - g[r0 + X]) * q, t1 = g[r1 + X] + (g[r1 + X1] - g[r1 + X]) * q; F[y * N + x] += a * (t0 + (t1 - t0) * w); } } }
+  for (let i = 0; i < n.length; i++) n[i] = F[i] * 255; const t = G.uFbm.value = new THREE.DataTexture(n, N, N, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; }
 const PARS = /* glsl */`
 uniform highp sampler2DShadow uSS; uniform highp sampler2DShadow uDS; uniform mat4 uSM; uniform mat4 uDM; uniform float uSTexel;
-uniform sampler2D uAO; uniform vec4 uAORect; uniform vec3 uFogC, uFogS, uSunD, uLampC, uBounce; uniform float uFogD, uTime, uNight, uLite; uniform sampler2D uNoise; vec2 gAO = vec2(-1.0);
+uniform sampler2D uAO; uniform vec4 uAORect; uniform vec3 uFogC, uFogS, uSunD, uLampC, uBounce; uniform float uFogD, uTime, uNight, uLite; uniform sampler2D uNoise, uFbm; uniform vec3 uAmb[6]; vec2 gAO = vec2(-1.0);
 varying vec3 vWP; varying vec3 vWN;
 float swSun(){
   vec3 n = normalize(vWN) * (gl_FrontFacing ? 1.0 : -1.0); float nl = max(dot(n, uSunD), 0.0);
@@ -38,12 +42,18 @@ vec2 swAO0(){ // x: ambient visibility, y: lamp light
 vec2 swAO(){ if (gAO.x < 0.0) gAO = swAO0(); return gAO; }
 // the same value noise as below, read from a small texture
 float vnt(vec2 p){ vec2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f); return texture2D(uNoise, (i + f + 0.5) / 256.0).r; }
-float fbt(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 4; i++) { s += a * vnt(p); p = p * 2.03 + 17.1; a *= .5; } return s; }
+float fbt(vec2 p){ return texture2D(uFbm, p / 32.0).r; }
+// soft sky light from six directions, in place of blurred reflection lookups
+vec3 ambCube(vec3 n){ vec3 q = n * n; return q.x * (n.x > 0. ? uAmb[0] : uAmb[1]) + q.y * (n.y > 0. ? uAmb[2] : uAmb[3]) + q.z * (n.z > 0. ? uAmb[4] : uAmb[5]); }
 vec3 swFog(vec3 c){
   vec3 v = vWP - cameraPosition; float d = length(v); v /= d; float f = 1.0 - exp(-pow(d * uFogD, 1.35)); f *= mix(1.0, 0.55, clamp(v.y * 3.0, 0.0, 1.0));
   float s = pow(max(dot(v, uSunD), 0.0), 6.0); return mix(c, mix(uFogC, uFogS, s), f);
 }
 `;
+const ENV = THREE.ShaderChunk.envmap_physical_pars_fragment
+  .replace('vec4 envMapColor = textureCubeUV( envMap, envMapRotation * worldNormal, 1.0 );', 'vec4 envMapColor = vec4( ambCube( worldNormal ), 1.0 );')
+  .replace('vec4 envMapColor = textureCubeUV( envMap, envMapRotation * reflectVec, roughness );', 'vec4 envMapColor; if ( roughness > 0.62 ) envMapColor = vec4( ambCube( reflectVec ), 1.0 ); else envMapColor = textureCubeUV( envMap, envMapRotation * reflectVec, roughness );');
+if (!ENV.includes('ambCube( worldNormal )') || !ENV.includes('ambCube( reflectVec )')) throw new Error('three.js changed its environment lighting');
 export function patch(m, { vert = '', vertMain = '', frag = '', map = '', rough = '', normal = '', emissive = '', key = '', uniforms = {}, leaf = false } = {}) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, G, uniforms);
@@ -56,7 +66,7 @@ export function patch(m, { vert = '', vertMain = '', frag = '', map = '', rough 
     if (normal) f = f.replace('#include <normal_fragment_maps>', normal);
     if (emissive) f = f.replace('#include <emissivemap_fragment>', emissive);
     const lights = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= swSun();${leaf ? ' reflectedLight.directDiffuse += directLight.color * diffuseColor.rgb * vec3(1.05,1.15,.45) * 0.10 * (0.4 + 1.6 * pow(max(dot(normalize(vWP - cameraPosition), uSunD), 0.0), 3.0));' : ''}`);
-    f = f.replace('#include <lights_fragment_begin>', lights)
+    f = f.replace('#include <envmap_physical_pars_fragment>', ENV).replace('#include <lights_fragment_begin>', lights)
       .replace('#include <aomap_fragment>', `vec2 sw = swAO(); reflectedLight.indirectDiffuse *= sw.x; reflectedLight.indirectSpecular *= sw.x * sw.x;
         reflectedLight.indirectDiffuse += diffuseColor.rgb * (uLampC * sw.y + uBounce * sw.x * (0.55 - 0.45 * normalize(vWN).y));`)
       .replace('#include <fog_fragment>', 'gl_FragColor.rgb = swFog(gl_FragColor.rgb);');
