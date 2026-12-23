@@ -5,6 +5,7 @@
 //   west  Signal Hill          a 230 m hill bomb with a bank wall
 //   east  The Launch           mega ramp
 import { Vector3 } from 'three';
+import { building } from './buildings.js';
 import { Builder, Prof, L, rgb } from './builder.js';
 import { SURF } from './collide.js';
 
@@ -161,12 +162,12 @@ export function buildPier() {
   B.box(5, 0, 75.6, 141, 0.5, 0.8, { layer: L.SMOOTH, tint: C.cream, grind: true, edges: [0], name: 'The Seawall' });
   B.wall(-74, 76, 76, 76, -4, 0, 0, 1, { layer: L.ROCK, phys: false });
   for (const [x, z, w, d] of [[77.4, 75.2, 4, 5], [-73.97, 75.2, 4, 5], [-69, 77.4, 7, 5]]) B.box(x, -3, z, w, 15, d, { render: false, surf: SURF.WALL, under: false }); // close the corners where the wall meets the buildings
-  const bld = (x, z, w, d, y, h, layer, tint) => { B.frame(x, y, z); B.box(0, 0, 0, w, h, d, { layer: L.PLASTER, side: layer, tint: C.dark, sideTint: tint, bevel: 0, surf: SURF.WALL, under: false }); B.box(0, h, 0, w + 0.5, 0.5, d + 0.5, { layer: L.PLASTER, tint, phys: false, bevel: 0.06 }); };
+  const bld = (x, z, w, d, y, h, layer, tint, g = 0, face = []) => building(B, x, z, w, d, y, h, layer, tint, { g, face });
   const tints = [C.cream, C.pink, C.sand, C.mint, C.warm, C.coral, C.yellow]; let k = 3; const rnd = () => { k = (k * 16807) % 2147483647; return k / 2147483647; };
-  for (let z = -160; z < 72;) { const d = 11 + rnd() * 9 | 0, h = 9 + rnd() * 16; const dd = Math.min(d, 74 - z); bld(-80, z + dd / 2, 16, dd - 0.02, hillY(z + dd / 2) - 3, h + 5, rnd() > 0.45 ? L.CONDO : L.APART, tints[rnd() * 7 | 0]); z += dd; }
-  for (let z = -92; z < 74;) { const d = 13 + rnd() * 10 | 0, h = 8 + rnd() * 14, dd = Math.min(d, 75 - z); bld(84, z + dd / 2, 16, dd - 0.02, 0, h, [L.APART, L.CONDO, L.GLASS][rnd() * 3 | 0], tints[rnd() * 7 | 0]); z += dd; }
-  for (let z = -160; z < -93;) { const d = 12 + rnd() * 8 | 0, dd = Math.min(d, -92 - z); bld(-38, z + dd / 2, 16, dd - 0.02, hillY(z + dd / 2) - 3, 13 + rnd() * 9, rnd() > 0.5 ? L.CONDO : L.APART, tints[rnd() * 7 | 0]); z += dd; }
-  bld(-59, -165, 26, 10, 10, 17, L.APART, C.cream); bld(-33, -99, 26, 14, 2, 17, L.CONDO, C.mint); bld(33, -99, 26, 14, 2, 21, L.GLASS, C.white); bld(61, -99, 30, 14, 0, 26, L.CONDO, C.sand);
+  for (let z = -160; z < 72;) { const d = 11 + rnd() * 9 | 0, h = 9 + rnd() * 16; const dd = Math.min(d, 74 - z); bld(-80, z + dd / 2, 16, dd - 0.02, hillY(z + dd / 2) - 3, h + 5, rnd() > 0.45 ? L.CONDO : L.APART, tints[rnd() * 7 | 0], 3.2, [[1, 0]]); z += dd; }
+  for (let z = -92; z < 74;) { const d = 13 + rnd() * 10 | 0, h = 8 + rnd() * 14, dd = Math.min(d, 75 - z); bld(84, z + dd / 2, 16, dd - 0.02, 0, h, [L.APART, L.CONDO, L.GLASS][rnd() * 3 | 0], tints[rnd() * 7 | 0], 0.1, [[-1, 0]]); z += dd; }
+  for (let z = -160; z < -93;) { const d = 12 + rnd() * 8 | 0, dd = Math.min(d, -92 - z); bld(-38, z + dd / 2, 16, dd - 0.02, hillY(z + dd / 2) - 3, 13 + rnd() * 9, rnd() > 0.5 ? L.CONDO : L.APART, tints[rnd() * 7 | 0], 3.2, [[-1, 0]]); z += dd; }
+  bld(-59, -165, 26, 10, 10, 17, L.APART, C.cream, 3, [[0, 1]]); bld(-33, -99, 26, 14, 2, 17, L.CONDO, C.mint, 3, [[0, 1]]); bld(33, -99, 26, 14, 2, 21, L.GLASS, C.white, 3, [[0, 1]]); bld(61, -99, 30, 14, 0, 26, L.CONDO, C.sand, 0.1, [[0, 1]]);
   // skyline, scenery only
   for (let i = 0; i < 60; i++) { const a = Math.PI + (i / 59) * Math.PI, r = 170 + rnd() * 190, x = Math.cos(a) * r * 1.15, z = -40 + Math.sin(a) * r, s = 14 + rnd() * 16, h = 18 + rnd() * rnd() * 95; if (z > 20) continue; B.frame(x, -4, z); B.box(0, 0, 0, s, h, s * (0.7 + rnd() * 0.6), { layer: L.PLASTER, side: [L.GLASS, L.APART, L.CONDO][rnd() * 3 | 0], sideTint: tints[rnd() * 5 | 0], tint: C.dark, bevel: 0, phys: false }); }
 

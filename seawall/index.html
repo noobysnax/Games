@@ -56,7 +56,7 @@ h1{margin:0;font:400 clamp(66px,23.4vw,190px)/.8 var(--sten);letter-spacing:-.01
 #line.lost #names{color:#ffb3a6;text-decoration:line-through}
 #line.lost #pts{color:var(--red)}
 @keyframes bank{30%{transform:scale(1.22)}}
-#note{position:absolute;left:50%;top:32%;transform:translate(-50%,-8px);background:var(--tile);padding:11px 18px 12px;border-radius:4px;opacity:0;transition:opacity .2s,transform .2s;width:max-content;max-width:calc(100vw - 40px)}
+#note{position:absolute;left:50%;top:max(15%,calc(var(--t) + 62px));transform:translate(-50%,-8px);background:var(--tile);padding:11px 18px 12px;border-radius:4px;opacity:0;transition:opacity .2s,transform .2s;width:max-content;max-width:calc(100vw - 40px)}
 #note.on{opacity:1;transform:translate(-50%,0)}
 #note b{display:block;font:400 23px/1.05 var(--sten)}
 #note span{font-size:15px;line-height:1.25;display:block;margin-top:3px}

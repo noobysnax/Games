@@ -50,6 +50,7 @@ npm run build    # writes dist/index.html
 - `src/tricks.js` flips, grabs and grinds. `game.js` scoring and challenges
 - `src/human.js`, `pose.js` the skater mesh, procedural animation and ragdoll
 - `src/render.js`, `shade.js`, `textures.js`, `world.js` lighting, shadows, materials and scenery
+- `src/buildings.js` shopfronts, awnings, balconies, cornices and rooftops; the window rooms are drawn in `world.js`
 - `src/camera.js`, `audio.js`, `fx.js`, `ui.js`, `main.js` the rest
 
-Settings has three graphics levels. Auto lowers the render resolution when frames run slow.
+Settings has three graphics levels. Auto lowers the render resolution, then turns off contact shadows, light shafts and window rooms, when frames run slow.

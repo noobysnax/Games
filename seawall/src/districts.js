@@ -1,4 +1,5 @@
 // The other districts: Hillcrest campus, the Works, and an empty lot to build on. Same builder as the pier, so what you see is what you ride.
+import { building } from './buildings.js';
 import { Vector3 } from 'three';
 import { Builder, Prof, L, rgb } from './builder.js';
 import { SURF } from './collide.js';
@@ -12,12 +13,14 @@ export const DISTRICTS = [
   { id: 'lot', name: 'The Lot', blurb: 'Empty concrete. Build your own park on it' },
 ];
 
+const CITY = [L.GLASS, L.APART, L.CONDO];
 const kit = (B, seed) => {
   let k = seed; const rnd = () => { k = (k * 16807) % 2147483647; return k / 2147483647; }, tints = [C.cream, C.pink, C.sand, C.mint, C.warm, C.coral, C.yellow];
   const K = {
     rnd,
-    bld: (x, z, w, d, y, h, layer, tint) => { B.frame(x, y, z); B.box(0, 0, 0, w, h, d, { layer: L.PLASTER, side: layer, tint: C.dark, sideTint: tint, bevel: 0, surf: SURF.WALL, under: false }); B.box(0, h, 0, w + 0.5, 0.5, d + 0.5, { layer: L.PLASTER, tint, phys: false, bevel: 0.06 }); },
-    row: (ax, at, from, to, y, layers, hmin = 9, hv = 12) => { const sg = Math.sign(at); for (let t = from; t < to - 0.5;) { let d = 12 + rnd() * 10 | 0; if (to - t - d < 6) d = to - t; const h = hmin + rnd() * hv, l = layers[rnd() * layers.length | 0], c = tints[rnd() * 7 | 0]; ax === 'x' ? K.bld(at + sg * 8, t + d / 2, 16, d - 0.02, y - 3, h + 3, l, c) : K.bld(t + d / 2, at + sg * 8, d - 0.02, 16, y - 3, h + 3, l, c); t += d; } },
+    bld: (x, z, w, d, y, h, layer, tint, g = 0, face) => CITY.includes(layer) ? building(B, x, z, w, d, y, h, layer, tint, { g, face: face || [[-Math.sign(x), 0], [0, -Math.sign(z)]] }) : K.shed(x, z, w, d, y, h, layer, tint),
+    shed: (x, z, w, d, y, h, layer, tint) => { B.frame(x, y, z); B.box(0, 0, 0, w, h, d, { layer: L.PLASTER, side: layer, tint: C.dark, sideTint: tint, bevel: 0, surf: SURF.WALL, under: false }); B.box(0, h, 0, w + 0.5, 0.5, d + 0.5, { layer: L.PLASTER, tint, phys: false, bevel: 0.06 }); },
+    row: (ax, at, from, to, y, layers, hmin = 9, hv = 12) => { const sg = Math.sign(at); for (let t = from; t < to - 0.5;) { let d = 12 + rnd() * 10 | 0; if (to - t - d < 6) d = to - t; const h = hmin + rnd() * hv, l = layers[rnd() * layers.length | 0], c = tints[rnd() * 7 | 0]; ax === 'x' ? K.bld(at + sg * 8, t + d / 2, 16, d - 0.02, y - 3, h + 3, l, c, 3, [[-sg, 0]]) : K.bld(t + d / 2, at + sg * 8, d - 0.02, 16, y - 3, h + 3, l, c, 3, [[0, -sg]]); t += d; } },
     skyline: (R) => { for (let i = 0; i < 64; i++) { const a = i / 64 * 6.283, r = R + 40 + rnd() * 170, s = 14 + rnd() * 16, h = 16 + rnd() * rnd() * 80; B.frame(Math.cos(a) * r, -4, Math.sin(a) * r); B.box(0, 0, 0, s, h, s * (0.7 + rnd() * 0.6), { layer: L.PLASTER, side: [L.GLASS, L.APART, L.CONDO][rnd() * 3 | 0], sideTint: tints[rnd() * 5 | 0], tint: C.dark, bevel: 0, phys: false }); } B.frame(0, 0, 0); B.rect(-420, -420, 420, 420, -3, { layer: L.ASPHALT, tint: [0.7, 0.72, 0.68], phys: false }); },
     wallTop: (x0, z0, x1, z1, y, name) => { B.frame(0, y, 0); const l = Math.hypot(x1 - x0, z1 - z0), hz = x0 === x1; B.box((x0 + x1) / 2, 0, (z0 + z1) / 2, hz ? 0.35 : l, 0.62, hz ? l : 0.35, { layer: L.SMOOTH, tint: C.cream, grind: true, name }); },
     rail: (b, n, h, run, up, o) => { const len = n * run; B.bar([[b, up, -1.1], [b, up, 0], [b, up - h, len], [b, up - h, len + 1.1]], { ...o, ground: (t, i) => i === 0 ? B.oy : i === 1 ? B.oy - h * t : B.oy - h }); },
