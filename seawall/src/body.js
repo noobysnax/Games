@@ -5,19 +5,19 @@ const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 export class Body {
   constructor() { this.up = [0, 1, 0]; this.w = [0, 0, 0]; this.pu = [0, 1, 0]; this.reset(); }
   // h: hips above the board, v: their speed relative to it. tk: how far the board is pulled up toward the body in the air
-  reset() { this.fresh = true; this.h = LEG.stand; this.v = 0; this.tk = 0; this.tv = 0; this.tuck = 0; this.lean = 0; this.lv = 0; this.fore = 0; this.fv = 0; this.wind = 0; this.kick = 0; this.k = 0; this.trans = 0; this.vf0 = 0; this.acc = 0; }
+  reset() { this.fresh = true; this.h = LEG.stand; this.v = 0; this.tk = 0; this.tv = 0; this.tuck = 0; this.lean = 0; this.lv = 0; this.fore = 0; this.fv = 0; this.wind = 0; this.kick = 0; this.k = 0; this.trans = this.ramp = 0; this.vf0 = 0; this.acc = 0; }
   spring(want, w, z, dt) { let a = w * w * (want - this.h) - 2 * z * w * this.v; if (this.h < 0.6) a += 900 * (0.6 - this.h) - (this.v < 0 ? 34 * this.v : 0); /* knees near full bend push back hard, never a dead stop */ this.v += a * dt; this.h += this.v * dt; if (this.h < LEG.min) { this.h = LEG.min; this.v = Math.max(0, this.v); } if (this.h > LEG.max) { this.h = LEG.max; this.v = Math.min(0, this.v); } }
   pop(v) { this.v -= v * 0.92; } // the board jumps first, the legs drive the body after it
   hit(v) { this.v -= v; } // the board stops, the body does not
 
   ground(s, inp, dt) {
-    const sp = s.speed, up = s.U.y, soft = s.landT < 0.45; this.tk = this.tv = 0;
+    const sp = s.speed, up = s.U.y, soft = s.landT < 0.55; this.tk = this.tv = 0;
     // curvature of the ground being ridden, positive in a transition
     const kr = sp > 1.2 ? clamp(-s.nAcc / (sp * sp), -0.6, 0.75) : 0; this.k += (kr - this.k) * (1 - Math.exp(-24 * dt));
     this.trans = this.k > 0.1 ? 1.1 : Math.max(0, this.trans - dt); const pumping = s.landT > 0.12 && this.trans > 0 && inp.sy > 0.3 && !inp.hold && !s.manual && s.brakeA < 0.2;
-    let want = LEG.stand; if (pumping) want = this.k > 0.1 && up > 0.5 ? LEG.max - 0.01 : 0.64;
-    want -= (LEG.stand - LEG.low) * s.crouch; if (!pumping) want -= clamp((sp - 7) / 9, 0, 1) * 0.1 + clamp(-s.nAcc * 0.0022, 0, 0.07); if (s.pushT >= 0) want -= 0.045; if (s.manual) want = Math.min(want, 0.8); want -= 0.15 * s.slide + 0.17 * Math.min(1, Math.abs(this.lean) / 0.8); if (s.w0) want -= 0;
-    const h0 = this.h; this.spring(want, pumping ? 8.5 : soft ? 10 : 12, soft && !pumping ? 0.62 : 0.9, dt);
+    this.ramp = this.k > 0.1 && s.landT > 0.15 ? 1.1 : Math.max(0, (this.ramp || 0) - dt); let want = LEG.stand; if (pumping) want = this.k > 0.1 && up > 0.5 ? LEG.max - 0.01 : 0.64;
+    want -= (LEG.stand - LEG.low) * s.crouch; if (!pumping) want -= clamp((sp - 7) / 9, 0, 1) * 0.1 + clamp(-s.nAcc * 0.0022, 0, 0.07); if (s.pushT >= 0) want -= 0.05 + 0.13 * Math.max(0, Math.sin(Math.PI * clamp((s.pushT - 0.08) / 0.6, 0, 1))); // sink onto the riding leg so the other can reach if (s.manual) want = Math.min(want, 0.8); want -= 0.15 * s.slide + 0.27 * Math.min(1, Math.abs(this.lean) / 0.8); if (s.w0) want -= 0;
+    const h0 = this.h; this.spring(want, pumping ? 8.5 : soft ? 8 : 12, soft && !pumping ? 0.56 : 0.9, dt);
     // standing up against the curve is work, and the work becomes speed (angular momentum about the centre of the curve)
     if (pumping && this.k > 0.1) { const dh = this.h - h0, g = LEG.pump * dh * this.k / Math.max(0.35, 1 - this.k * this.h), cap = dh > 0 ? clamp((13.2 - sp) / 3, 0, 1) : 1; s.V.multiplyScalar(1 + 2 * g * cap); }
     // sideways: lean far enough that gravity balances the turn
@@ -38,7 +38,7 @@ export class Body {
   // In the air the body flies one clean arc; pulling the knees up lifts the board along it. Returns how far the board moves up.
   air(s, dt) {
     const tl = s.land.hit ? s.land.t : 2, want = s.vert || tl < 0.19 || s.airT < 0.015 ? 0 : this.tuck, w = want ? 15 : 21, t0 = this.tk; this.tv += (w * w * (want - this.tk) - 2 * w * this.tv) * dt; this.tk = Math.max(0, this.tk + this.tv * dt); if (!this.tk) this.tv = Math.max(0, this.tv);
-    const d = this.tk - t0; this.h += t0; this.spring((s.vert ? 0.74 : LEG.air) - (s.body ? 0.2 : 0), s.airT < 0.06 ? 14.5 : s.popped ? 21 : 14, s.airT < 0.06 ? 0.45 : 1, dt); this.h = clamp(this.h - this.tk, 0.4, LEG.max); if (this.h === 0.4) this.v = Math.max(0, this.v);
+    const d = this.tk - t0; this.h += t0; this.spring((s.vert ? 0.74 : tl < 0.2 ? 0.93 : LEG.air) - (s.body ? 0.2 : 0), s.airT < 0.06 ? 14.5 : s.popped ? 21 : 14, s.airT < 0.06 ? 0.45 : 1, dt); this.h = clamp(this.h - this.tk, 0.4, LEG.max); if (this.h === 0.4) this.v = Math.max(0, this.v);
     this.side(0, 7, 1, dt); this.surge(0, dt); this.wind *= Math.exp(-4 * dt); this.kick *= Math.exp(-12 * dt); this.k = 0; this.trans = Math.max(this.trans, 0.6); this.vf0 = s.V.dot(s.F); this.acc = 0; return d;
   }
   rail(s, dt) { this.tk = this.tv = 0; this.spring(0.8 - 0.14 * s.crouch, 11, 0.7, dt); this.side(0, 8, 0.9, dt); this.surge(0, dt); this.wind *= Math.exp(-5 * dt); this.kick = 0; this.vf0 = s.gr ? s.gr.v : 0; }

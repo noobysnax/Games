@@ -27,7 +27,7 @@ for (const [n, dur] of [['quick', 0.07], ['easy', 0.16], ['slow', 0.3]]) { let t
 for (const [k, v] of Object.entries(out)) if (!/^(lag|t20|air|above|sp\d+)$/.test(k)) console.log(k.padEnd(20), typeof v === 'number' ? v.toFixed(2) + ' s' : v);
 // guards: what a thumb should be able to expect
 const bad = [], want = (n, ok) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${n}`); if (!ok) { bad.push(n); process.exitCode = 1; } };
-want('two pushes reach 5 m/s inside 1.4 s', out.pushTo5 < 1.4); want('a 20 px slide turns you', out.t20 > 40); want('camera stays within 15 degrees in a hard carve', out.lag < 15);
+want('three pushes reach 5 m/s inside 2 s', out.pushTo5 < 2); want('a 20 px slide turns you', out.t20 > 40); want('camera stays within 15 degrees in a hard carve', out.lag < 15);
 want('carving into an ollie does not spin you', !out.sp20 && !out.sp30 && !out.sp38); want('full over spins 180', out.sp54 === 1); want('pushing resumes quickly after landing', out.pushAfterLand < 0.45); want('ollie clears knee height', out.above > 0.6);
 { // what is drawn never jumps, even when landings, bumps and pops come back to back
   const s = new Skater(col, new RailSet([])); s.assist = ASSIST.easy; s.reset(new Vector3(), 0); const inp = { sx: 0, sy: 1, ry: 0, hold: false, hx: 0, hy: 0, manual: 0, events: [] }; let worst = 0, turn = 0; const p = new Vector3(), q = new Quaternion();

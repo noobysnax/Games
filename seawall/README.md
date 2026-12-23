@@ -35,7 +35,7 @@ A mouse can flick, and a controller works with the right stick for tricks.
 ```bash
 npm install
 npm run dev      # rebuilds on every load and prints an address to open on your phone
-npm test         # 58 physics targets measured from the drawn skeleton, joint-by-joint motion checks, bots ride every spot, 80 simulated minutes of random input, gesture checks, feel measurements
+npm test         # 72 physics targets measured from the drawn skeleton, joint-by-joint motion checks, bots ride every spot, 80 simulated minutes of random input, gesture checks, feel measurements
 npm run atlas    # after changing spots or events, refreshes the menu list
 npm run build    # writes dist/index.html
 ```

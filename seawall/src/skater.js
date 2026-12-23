@@ -8,14 +8,14 @@ import { Body, LEG } from './body.js';
 
 export const STEP = 1 / 120;
 export const TUNE = {
-  g: 9.81, popMin: 2.35, popMax: 3.55, pushMax: 8.4, pushDv: 3.4, brake: 6.5,
-  roll: 0.13, drag: 0.0032, turnMax: 3.1, latAcc: 10,
+  g: 9.81, popMin: 2.35, popMax: 3.55, pushMax: 9.2, pushDv: 2.4, pushAcc: 6.5, brake: 6.5,
+  roll: 0.11, drag: 0.0026, turnMax: 3.5, latAcc: 12.2,
   spin: 6.4, spinVert: 6.8, wheelbase: 0.22, vmax: 24,
 };
 export const ASSIST = {
-  easy: { magnet: 0.75, snap: 0.34, land: 0.95, impact: 15, wall: 7.5, flipDone: 0.45, balance: 0, autoAlign: 1, clip: 5.5 },
-  normal: { magnet: 0.42, snap: 0.24, land: 0.7, impact: 12.5, wall: 5.8, flipDone: 0.7, balance: 0.75, autoAlign: 0.75, clip: 4 },
-  hard: { magnet: 0, snap: 0.15, land: 0.45, impact: 10.5, wall: 4.4, flipDone: 0.88, balance: 1.35, autoAlign: 0.15, clip: 3 },
+  easy: { magnet: 0.75, snap: 0.34, land: 0.95, impact: 15, wall: 9.6, flipDone: 0.45, balance: 0, autoAlign: 1, clip: 5.5 },
+  normal: { magnet: 0.42, snap: 0.24, land: 0.7, impact: 12.5, wall: 7.2, flipDone: 0.7, balance: 0.75, autoAlign: 0.75, clip: 4 },
+  hard: { magnet: 0, snap: 0.15, land: 0.45, impact: 10.5, wall: 5.2, flipDone: 0.88, balance: 1.35, autoAlign: 0.15, clip: 3 },
 };
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, UP = new Vector3(0, 1, 0);
 const damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt);
@@ -35,7 +35,7 @@ export class Skater {
   get dirSign() { return this.ts; }
   reset(p, yaw) {
     this.P.copy(p); this.P.y += 0.02; this.V.set(0, 0, 0); this.U.set(0, 1, 0); this.F.set(-Math.sin(yaw), 0, -Math.cos(yaw)); this.basis();
-    Object.assign(this, { mode: 'ground', ts: 1, lean: 0, steer: 0, yawRate: 0, airT: 0, sinceGround: 0, sinceRail: 9, flip: null, boardYaw: 0, spinAcc: 0, body: null, grab: -1, grabT: 0, holdT: 0, crouch: 0, compress: 0, pushT: -1, pushing: false,
+    Object.assign(this, { mode: 'ground', ts: 1, lean: 0, steer: 0, yawRate: 0, airT: 0, sinceGround: 0, sinceRail: 9, flip: null, boardYaw: 0, spinAcc: 0, body: null, grab: -1, grabT: 0, holdT: 0, crouch: 0, compress: 0, pushLeft: 0, pushA: 0, pushChain: false, pushT: -1, pushing: false,
       brakeA: 0, slide: 0, manual: 0, manT: 0, bal: 0, balV: 0, gr: null, vert: false, popped: false, popEnd: 1, popT: 9, buffer: null, nAcc: 0, pump: 0, surf: 0, still: 0, bailInfo: null, airMax: 0, y0: this.P.y, stickFresh: false, lastRail: -1, safeT: 0, launchY: this.P.y, hopping: false, impact: 0, yawVis: 0, predT: 0, airTotal: 0, dropT: 9, landT: 9, boardPitch: 0, landQ: 'clean', plant: null, hip: null, w: null, boardRoll: 0, plantK: null, caveman: false, reverted: false, tow: null });
     this.bd.reset(); this.turn = this.turnV = this.turnWant = 0; this.kerb = null;
     this.visOff.set(0, 0, 0); this.visV.set(0, 0, 0); this.visR.set(0, 0, 0); this.visW.set(0, 0, 0); this.visQ.identity(); this.safe.p.copy(p); this.safe.yaw = yaw; this.calcQ(); this.prevP.copy(this.P); this.prevQ.copy(this.q); this.outP.copy(this.P); this.outQ.copy(this.q); this.ev.length = 0; this.land.hit = false;
@@ -114,7 +114,7 @@ export class Skater {
   goAir(steep) {
     this.sx0 = Math.abs(this.steer) > 0.05 ? this.steer : 0;
     if (this.mode !== 'air') { this.airT = 0; this.gN.copy(this.U); this.launchY = this.P.y; this.airMax = this.P.y; this.spinAcc = 0; this.popped = false; this.nollie = false; this.launch = this.P.clone(); this.launchTs = this.ts; }
-    this.mode = 'air'; this.vert = !!steep; this.manual = 0; this.body = null; this.grab = -1; this.grabT = 0; this.stickFresh = false; this.hopping = false; this.pushT = -1; this.pushing = false; this.brakeA = 0; this.slide = 0; this.predT = 0; this.transfer = false; this.yawRate = 0; this.wound = 0; this.bd.tuck = 0; this.bd.tk = 0; this.bd.tv = 0; this.kerb = null; this.turn = this.turnV = this.turnWant = 0;
+    this.mode = 'air'; this.vert = !!steep; this.manual = 0; this.body = null; this.grab = -1; this.grabT = 0; this.stickFresh = false; this.hopping = false; this.pushT = -1; this.pushing = false; this.pushLeft = this.pushA = 0; this.brakeA = 0; this.slide = 0; this.predT = 0; this.transfer = false; this.yawRate = 0; this.wound = 0; this.bd.tuck = 0; this.bd.tk = 0; this.bd.tv = 0; this.kerb = null; this.turn = this.turnV = this.turnWant = 0;
   }
   setVert(inp) { // leaving a steep lip: come back to the ramp unless transferring
     const g = TUNE.g; v1.set(this.gN.x, 0, this.gN.z).normalize(); this.vertN.copy(v1);
@@ -151,31 +151,37 @@ export class Skater {
     v1.set(0, -T.g, 0); v1.addScaledVector(U, -v1.dot(U)); V.addScaledVector(v1, dt);
     // carving: yaw the board, wheels redirect the velocity without scrubbing speed
     // the board answers your weight: the turn builds and unwinds, it is never switched on
-    const want0 = this.turnWant = this.steer * Math.min(T.turnMax, T.latAcc / Math.max(sp, 0.1)) * (this.manual ? 0.55 : 1) * (sp < 0.4 ? 0.8 : 1); this.turnV += (289 * (want0 - this.turn) - 34 * this.turnV) * dt; const turn = this.turn + this.turnV * dt;
+    const want0 = this.turnWant = this.steer * Math.min(T.turnMax, T.latAcc / Math.max(sp, 0.1)) * (this.manual ? 0.55 : 1) * (sp < 0.4 ? 0.8 : 1); this.turnV += (400 * (want0 - this.turn) - 40 * this.turnV) * dt; const turn = this.turn + this.turnV * dt;
     this.turn = turn; q1.setFromAxisAngle(U, -turn * dt); F.applyQuaternion(q1); V.applyQuaternion(q1); this.R.crossVectors(F, U);
     const vl = V.dot(this.R), vn0 = V.length();
     if (Math.abs(vl) > 1e-5) { const k = 1 - Math.exp(-(this.slide > 0.3 ? 2 : 16) * dt); V.addScaledVector(this.R, -vl * k); if (vn0 > 0.3) V.setLength(vn0 - Math.abs(vl) * k * 0.08); }
     // resistance
     sp = V.length();
     if (sp > 1e-4) {
-      const dec = T.roll * (this.surf === SURF.WOOD ? 0.8 : this.surf === SURF.ASPHALT ? 1.3 : 1) + (grass ? 5 : 0) + (onStairs ? 7 : 0) + T.drag * sp * sp + 0.35 * (turn * sp / 9.81) ** 2;
+      const dec = T.roll * (this.surf === SURF.WOOD ? 0.8 : this.surf === SURF.ASPHALT ? 1.3 : 1) + (grass ? 5 : 0) + (onStairs ? 7 : 0) + T.drag * sp * sp + 0.2 * (turn * sp / 9.81) ** 2;
       V.setLength(Math.max(0, sp - dec * dt));
     }
+    // coming up out of a carve throws your weight down the line: linked turns hold their speed
+    if (this.turn * this.turnV < 0 && sp > 1.5 && sp < 7.5 && !this.manual && this.slide < 0.1) V.setLength(V.length() + 0.15 * Math.min(1, Math.abs(this.bd.lean) / 0.6) * Math.abs(this.turnV) * dt * clamp((7.5 - sp) / 1.5, 0, 1));
     // stick: up pushes, down brakes
     const flatish = U.y > 0.93;
-    const want = inp.sy > 0.35 ? T.pushMax * clamp(0.5 + inp.sy * 0.5, 0, 1) : 0;
+    const want = inp.sy > 0.35 ? T.pushMax * clamp(0.3 + inp.sy * 0.7, 0, 1) : 0;
     this.pushing = false;
     if (this.pushT >= 0) { // reach, plant, drive, swing back. While planted the foot belongs to the ground, so the stroke is as short as your speed makes it
       const c = this.pushT; let du;
       if (c < 0.22) du = 0.22 * dt / 0.14;
       else if (c < 0.6) {
-        du = 0.38 * Math.max(sp, 0.55) * dt / 0.84; const a = (c - 0.22) / 0.38; if (!this.pushHit) this.pushDv = this.pushLeft = sp < want + 0.6 ? T.pushDv * clamp(1 - sp / 9.6, 0.08, 1) : 0;
-        v1.copy(sp > 0.3 ? v2.copy(V).normalize() : v2.copy(F).multiplyScalar(this.ts)); { const d = Math.min(this.pushLeft, Math.max(this.pushDv * Math.PI / 2 * Math.sin(Math.PI * a) * du / 0.38, sp < 2.4 && a < 0.8 ? 9 * dt : 0)); this.pushLeft -= d; V.addScaledVector(v1, d); }
-        if (!this.pushHit) { this.pushHit = true; this.emit('push', { surf: this.surf }); }
-      } else du = 0.4 * dt / 0.36;
+        du = 0.38 * Math.max(sp, 0.55) * dt / 0.84;
+        if (!this.pushHit) { this.pushHit = true; this.pushLeft = sp < want + 0.6 ? clamp(0.34 * (want + 0.8 - sp), 0.35, T.pushDv) : 0; this.emit('push', { surf: this.surf }); }
+        if (c + du >= 0.6) this.pushChain = !!want && sp + this.pushLeft < want - 0.9; // still well short of the pace you asked for: the foot goes straight round again
+      } else du = 0.4 * dt / (this.pushChain ? 0.44 : 0.38);
       this.pushT += du; this.pushing = true;
-      if (this.pushT >= 1 || inp.hold || this.manual || !flatish && this.pushT < 0.2) { this.pushT = -1; this.pushRest = sp > want * 0.75 ? 0.25 : 0.06; }
-    } else if (want && sp < want - 0.5 && flatish && !inp.hold && !this.manual && this.landT > 0.12 && (this.pushRest = (this.pushRest || 0) - dt) <= 0) { this.pushT = 0; this.pushHit = false; if (sp < 0.4 && this.ts < 0) this.ts = 1; }
+      if (this.pushT >= 1 && this.pushChain && want && flatish && !inp.hold && !this.manual) { this.pushT = 0.22; this.pushHit = false; }
+      else if (this.pushT >= 1 || inp.hold || this.manual || !flatish && this.pushT < 0.2) { this.pushT = -1; this.pushChain = false; this.pushRest = 0.3; }
+    } else if (want && sp < want - 0.3 && flatish && (!(this.bd.ramp > 0) || sp < 5) && !inp.hold && !this.manual && this.landT > 0.12 && (this.pushRest = (this.pushRest || 0) - dt) <= 0) { this.pushT = 0; this.pushHit = this.pushChain = false; if (sp < 0.4 && this.ts < 0) this.ts = 1; }
+    // a leg can only pull so hard: each stroke swells and fades, and the body's swing carries it on after the foot has left
+    this.pushA = damp(this.pushA || 0, this.pushLeft > 0 ? Math.min(T.pushAcc, 0.8 + this.pushLeft * 9) : 0, 26, dt);
+    if (this.pushLeft > 0) { const d = Math.min(this.pushLeft, this.pushA * dt); this.pushLeft -= d; if (sp > 0.3) V.setLength(V.length() + d); else V.addScaledVector(F, this.ts * d); }
     const br = inp.sy < -0.45 && !this.manual; this.brakeA = damp(this.brakeA, br ? 1 : 0, 10, dt);
     if (br) { sp = V.length(); if (sp > 0.02) V.setLength(Math.max(0, sp - T.brake * dt * (0.55 + 0.45 * Math.min(1, sp / 5)))); }
     this.slide = damp(this.slide, br && sp > 3.2 && flatish ? 1 : 0, br ? 12 : 9, dt);
