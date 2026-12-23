@@ -35,7 +35,7 @@ A mouse can flick, and a controller works with the right stick for tricks.
 ```bash
 npm install
 npm run dev      # rebuilds on every load and prints an address to open on your phone
-npm test         # bots ride every spot, 80 simulated minutes of random input, gesture checks, feel measurements
+npm test         # 58 physics targets measured from the drawn skeleton, joint-by-joint motion checks, bots ride every spot, 80 simulated minutes of random input, gesture checks, feel measurements
 npm run atlas    # after changing spots or events, refreshes the menu list
 npm run build    # writes dist/index.html
 ```
@@ -45,6 +45,7 @@ npm run build    # writes dist/index.html
 - `src/map.js` the city, spots, gaps and spawn points, built with the shapes in `builder.js`
 - `src/districts.js` the other three districts and the event data. `build.js` the park builder, `modes.js` career events, `studio.js` covers and clips
 - `src/city.js` traffic, people and rivals. `moves.js` lip tricks, reverts, walking and holding on to cars
+- `src/body.js` the rider's weight: legs as springs, lean, tuck, pumping. `LEG` holds the numbers
 - `src/skater.js` physics at a fixed 120 Hz. `TUNE` holds the feel, `ASSIST` the three difficulty levels
 - `src/flick.js` turns strokes into tricks. `input.js` merges touch, keys, mouse and controller
 - `src/tricks.js` flips, grabs and grinds. `game.js` scoring and challenges

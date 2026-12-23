@@ -38,7 +38,7 @@ if ((r = ride('hill', V(-59.5, 13.3, -156), Math.PI, (s, i) => { i.sy = 1; i.sx 
 if ((r = ride('line', V(-3, 2.4, -3), Math.PI, (s, i) => { i.sy = 1; i.sx = Math.max(-1, Math.min(1, (s.P.x + 4.5) * 0.5 * Math.sign(s.V.z || 1) + 0)); }, 12))) check('plaza bank into the funbox flows', !r.bailed && r.maxV > 6, `vmax ${r.maxV.toFixed(1)}`);
 if ((r = ride('manual', V(-16, 2.4, -36), Math.PI, (s, i, t, st) => { i.sy = 1; once(st, 'a', s.P.z > -28.2, () => { i.events.push(...pop('ollie', 0.5)); i.manual = 1; }); }, 4))) check('manual pad', r.has('manual') && !r.bailed);
 // curb hop
-if ((r = ride('curb', V(-58, 0, 30), -Math.PI / 2, (s, i) => { i.sy = 1; }, 4))) check('curbs are hopped for you', r.has('hop') && !r.bailed && r.s.P.x > -50, r.s.P.x.toFixed(1));
+if ((r = ride('curb', V(-58, 0, 30), -Math.PI / 2, (s, i) => { i.sy = 1; }, 4))) check('curbs are rolled up', r.has('kerb') && !r.bailed && r.s.P.x > -50, r.s.P.x.toFixed(1));
 // fuzz: random thumbs everywhere, nothing may tunnel, stick or explode
 if (!only || only === 'fuzz') {
   let seed = +(process.env.SEED || 7); const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647; let under = 0, nan = 0, bails = 0, why = {}, time = 0, oob = 0; const ids = ['ollie', 'kickflip', 'tre', 'shove', 'heelflip', 'laser']; const where = [];

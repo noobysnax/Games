@@ -6,7 +6,7 @@ const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 
 const REACH = 44; // thumb travel in px for full steer
 export class Input {
-  static curve(px) { const a = Math.min(1, Math.abs(px) / REACH), dz = 0.07; return Math.sign(px) * Math.pow(Math.max(0, a - dz) / (1 - dz), 1.08); }
+  static curve(px) { const a = Math.min(1, Math.abs(px) / REACH), dz = 0.07; return Math.sign(px) * Math.pow(Math.max(0, a - dz) / (1 - dz), 1.0); }
   constructor(el) {
     this.state = { sx: 0, sy: 0, ry: 0, hold: false, hx: 0, hy: 0, manual: 0, events: [], manualLock: false }; this.enabled = false; this.airborne = false; this.lefty = false; this.keys = new Set(); this.trail = []; this.stick = null; this.btnManual = 0; this.kind = 'touch'; this.steerK = 1; this.walking = false; this.lookX = 0;
     this.flick = new Flick((e) => { this.state.events.push(e); if (e.type === 'trick') this.onTrick?.(e.id); }); this.pad = new Flick((e) => this.state.events.push(e)); this.fid = null; this.lid = null;

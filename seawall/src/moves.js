@@ -8,7 +8,7 @@ export const WALK = { walk: 1.7, run: 4.9, acc: 15, air: 4, jump: 4.3, step: 0.4
 export const moves = {
   // ---------- on the board ----------
   revert(sx) { // half a turn on the wheels, line kept alive
-    this.F.negate(); this.ts = -this.ts; this.basis(); this.yawVis = (sx > 0 ? -1 : 1) * Math.PI * 0.98; this.V.multiplyScalar(0.94); this.compress = Math.max(this.compress, 0.35);
+    this.F.negate(); this.ts = -this.ts; this.basis(); this.yawVis += (sx > 0 ? -1 : 1) * Math.PI; this.visR.x *= -1; this.visR.z *= -1; this.visW.x *= -1; this.visW.z *= -1; this.V.multiplyScalar(0.94); this.compress = Math.max(this.compress, 0.35);
     this.emit('revert', { fs: sx * (this.goofy ? -1 : 1) * this.ts > 0, after: this.landT });
   },
   hippie() { // you jump, the board does not
@@ -47,7 +47,7 @@ export const moves = {
     }
     this.basis(); this.compress = 0.15;
     if (p.leaving && p.out >= 0.3) { // back in
-      const t = p.t - 0.3; this.plant = null; P.copy(p.p0).addScaledVector(p.n, 0.05); U.copy(p.u0); F.copy(p.f0); if (p.kind === 'axle') F.negate(); this.basis(); this.V.copy(p.n).multiplyScalar(0.35); this.V.y = -0.6; this.goAir(true); this.vertN.copy(p.n); this.gN.copy(p.u0); this.predict(); this.airTotal = this.land.t; this.hopping = true; this.popT = 9; this.ts = p.kind === 'axle' ? this.launchTs : -this.launchTs;
+      const t = p.t - 0.3; this.plant = null; P.copy(p.p0).addScaledVector(p.n, 0.05); U.copy(p.u0); this.visOff.addScaledVector(p.n, -0.05); this.eased = true; F.copy(p.f0); if (p.kind === 'axle') F.negate(); this.basis(); this.V.copy(p.n).multiplyScalar(0.35); this.V.y = -0.6; this.goAir(true); this.vertN.copy(p.n); this.gN.copy(p.u0); this.predict(); this.airTotal = this.land.t; this.hopping = true; this.popT = 9; this.ts = p.kind === 'axle' ? this.launchTs : -this.launchTs;
       this.emit('plantEnd', { name: { hand: this.launchTs < 0 ? 'Eggplant' : 'Handplant', axle: 'Axle Stall', rock: 'Rock to Fakie' }[p.kind], kind: p.kind, t, pts: { hand: 420, axle: 160, rock: 140 }[p.kind] });
     }
   },
